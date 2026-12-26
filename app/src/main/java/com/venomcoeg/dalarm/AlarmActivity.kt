@@ -1,11 +1,14 @@
 package com.venomcoeg.dalarm
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -34,6 +37,8 @@ class AlarmActivity : AppCompatActivity() {
     private var deadlineElapsed = 0L
     private var feedbackStopped = false
     private var reportCategory = NotificationHelper.CATEGORY_INFO
+    private var reportLatitude: Double? = null
+    private var reportLongitude: Double? = null
 
     private val ringtoneRepeater = object : Runnable {
         override fun run() {
@@ -72,12 +77,26 @@ class AlarmActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.confirmArrivalButton).setOnClickListener {
             saveAcknowledgement()
             stopAlarmFeedback()
-            Toast.makeText(this, "Konfirmasi tersimpan di perangkat.", Toast.LENGTH_LONG).show()
+            val coordinates = validatedCoordinates()
+            if (coordinates == null) {
+                Toast.makeText(
+                    this,
+                    "Koordinat tidak tersedia — menuju Blok/Rumah pelapor",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Konfirmasi tersimpan di perangkat.",
+                    Toast.LENGTH_LONG
+                ).show()
+                openNavigation(coordinates.first, coordinates.second)
+            }
             finish()
         }
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         stopAlarmFeedback()
@@ -102,7 +121,7 @@ class AlarmActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderAlarm(source: android.content.Intent) {
+    private fun renderAlarm(source: Intent) {
         reportCategory = source.getStringExtra(NotificationHelper.EXTRA_CATEGORY)
             ?.lowercase(Locale.ROOT)
             ?: NotificationHelper.CATEGORY_INFO
@@ -126,6 +145,12 @@ class AlarmActivity : AppCompatActivity() {
         val detail = source.getStringExtra(NotificationHelper.EXTRA_DETAIL).orEmpty()
         val activationTime = source.getLongExtra(NotificationHelper.EXTRA_ACTIVATION_TIME, 0L)
             .takeIf { it > 0L } ?: System.currentTimeMillis()
+        reportLatitude = source.getStringExtra(NotificationHelper.EXTRA_LATITUDE)
+            ?.trim()
+            ?.toDoubleOrNull()
+        reportLongitude = source.getStringExtra(NotificationHelper.EXTRA_LONGITUDE)
+            ?.trim()
+            ?.toDoubleOrNull()
 
         findViewById<TextView>(R.id.alarmTitle).text = title.ifBlank { label }
         findViewById<TextView>(R.id.alarmReporter).text = reporter.ifBlank { "Warga" }
@@ -150,6 +175,43 @@ class AlarmActivity : AppCompatActivity() {
 
     private fun formatActivationTime(timestamp: Long): String =
         SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
+
+    private fun validatedCoordinates(): Pair<Double, Double>? {
+        val latitude = reportLatitude ?: return null
+        val longitude = reportLongitude ?: return null
+        if (latitude.isNaN() || longitude.isNaN()) return null
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        return latitude to longitude
+    }
+
+    private fun openNavigation(latitude: Double, longitude: Double) {
+        val query = String.format(Locale.US, "%.6f,%.6f", latitude, longitude)
+        try {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("google.navigation:q=$query")
+                )
+            )
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Google Maps is not installed; fall back to the web maps URL.
+        }
+        try {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")
+                )
+            )
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "Tidak ada aplikasi peta atau browser untuk membuka lokasi.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     private fun categoryAppearance(category: String): CategoryAppearance = when (category) {
         NotificationHelper.CATEGORY_THEFT -> CategoryAppearance(

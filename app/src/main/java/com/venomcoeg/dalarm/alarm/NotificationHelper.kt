@@ -35,6 +35,8 @@ object NotificationHelper {
     const val EXTRA_ACTIVATION_TIME = "alarm_waktu_aktivasi"
     const val EXTRA_DETAIL = "alarm_detail_isi"
     const val EXTRA_TITLE = "alarm_judul_ringkas"
+    const val EXTRA_LATITUDE = "alarm_latitude"
+    const val EXTRA_LONGITUDE = "alarm_longitude"
 
     fun shortReporterId(uid: String): String {
         val cleaned = uid.trim()
@@ -116,7 +118,9 @@ object NotificationHelper {
         rtId: String,
         waktuKejadian: String,
         detailIsi: String,
-        judulRingkas: String
+        judulRingkas: String,
+        latitude: String,
+        longitude: String
     ) {
         createNotificationChannels(context)
         val normalizedCategory = kategori.lowercase()
@@ -139,6 +143,8 @@ object NotificationHelper {
             putExtra(EXTRA_ACTIVATION_TIME, activationTime)
             putExtra(EXTRA_DETAIL, detailIsi)
             putExtra(EXTRA_TITLE, judulRingkas)
+            putExtra(EXTRA_LATITUDE, latitude)
+            putExtra(EXTRA_LONGITUDE, longitude)
         }
         val activityPendingIntent = PendingIntent.getActivity(
             context,

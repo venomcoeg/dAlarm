@@ -1,5 +1,6 @@
 package com.venomcoeg.dalarm
 
+import android.Manifest
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
@@ -38,6 +39,7 @@ import com.venomcoeg.dalarm.data.SecurityManager
 import com.venomcoeg.dalarm.data.ThemeManager
 import com.venomcoeg.dalarm.model.ReportItem
 import com.venomcoeg.dalarm.model.UserProfile
+import com.venomcoeg.dalarm.util.OneShotLocation
 import com.venomcoeg.dalarm.util.PoweredByFooter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -50,7 +52,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var securityManager: SecurityManager
     private lateinit var securityGateViewModel: SecurityGateViewModel
     private lateinit var securityLauncher: ActivityResultLauncher<Intent>
+    private lateinit var locationPermissionLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var profile: UserProfile
+    private var locationPermissionAsked = false
     private var unlockedThisInstance = false
     private var mainContentInitialized = false
     private var needsForegroundUnlock = false
@@ -70,6 +74,9 @@ class MainActivity : AppCompatActivity() {
         securityLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             handleSecurityResult(result.resultCode)
         }
+        locationPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { _ -> }
         authRepository = AuthRepository(this)
         reportRepository = ReportRepository(this)
         securityManager = SecurityManager(this)
@@ -260,6 +267,8 @@ class MainActivity : AppCompatActivity() {
                         putExtra(NotificationHelper.EXTRA_ACTIVATION_TIME, System.currentTimeMillis())
                         putExtra(NotificationHelper.EXTRA_TITLE, "Tes Simulasi Alarm")
                         putExtra(NotificationHelper.EXTRA_DETAIL, "Ini adalah uji lokal tampilan, suara, getaran, dan auto-timeout alarm dAlarm.")
+                        putExtra(NotificationHelper.EXTRA_LATITUDE, "-6.200000")
+                        putExtra(NotificationHelper.EXTRA_LONGITUDE, "106.816666")
                     }
                 )
             }
@@ -352,6 +361,20 @@ class MainActivity : AppCompatActivity() {
         if (reportAdapter.itemCount == 0 && reportAdapter.currentFilter() != null) {
             historyStatus.text = "Tidak ada laporan pada kategori ini."
         }
+    }
+
+    private fun requestLocationPermissionIfNeeded(category: String) {
+        val needsLocation = category == ReportAdapter.CATEGORY_THEFT ||
+            category == ReportAdapter.CATEGORY_HELP ||
+            category == ReportAdapter.CATEGORY_WARNING
+        if (!needsLocation || locationPermissionAsked || OneShotLocation.hasPermission(this)) return
+        locationPermissionAsked = true
+        locationPermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
+        )
     }
 
     private fun showReportDialog(category: String) {
@@ -559,6 +582,8 @@ class MainActivity : AppCompatActivity() {
         var countdownTimer: CountDownTimer? = null
         var countdownActive = false
         var securityPending = false
+        var resolvedCoordinates: Pair<Double, Double>? = null
+        var locationRequestId = 0
 
         fun beginCountdown(report: ReportItem) {
             countdownActive = true
@@ -575,7 +600,11 @@ class MainActivity : AppCompatActivity() {
                     sendButton.isEnabled = false
                     sendButton.text = "Mengirim…"
                     statusText.text = "Menyimpan laporan…"
-                    reportRepository.saveReport(report) { result ->
+                    val finalReport = report.copy(
+                        latitude = resolvedCoordinates?.first,
+                        longitude = resolvedCoordinates?.second
+                    )
+                    reportRepository.saveReport(finalReport) { result ->
                         runOnUiThread {
                             result.onSuccess {
                                 dialog.dismiss()
@@ -601,11 +630,25 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
 
+        fun startSending(report: ReportItem) {
+            val requestId = ++locationRequestId
+            resolvedCoordinates = null
+            // Fetched once in parallel with the 3-second cancel window; failures fall back to null.
+            OneShotLocation.fetch(this@MainActivity) { location ->
+                if (requestId == locationRequestId) {
+                    resolvedCoordinates = location?.let { it.latitude to it.longitude }
+                }
+            }
+            beginCountdown(report)
+        }
+
         closeButton.setOnClickListener { dialog.dismiss() }
         sendButton.setOnClickListener {
             if (countdownActive) {
                 countdownTimer?.cancel()
                 countdownActive = false
+                locationRequestId++
+                resolvedCoordinates = null
                 sendButton.text = "Kirim"
                 statusText.text = "Pengiriman dibatalkan. Anda dapat mengubah laporan atau menutup formulir."
                 return@setOnClickListener
@@ -635,7 +678,7 @@ class MainActivity : AppCompatActivity() {
                     purpose = PURPOSE_EMERGENCY_REPORT,
                     action = {
                         securityPending = false
-                        if (dialog.isShowing) beginCountdown(report)
+                        if (dialog.isShowing) startSending(report)
                     },
                     onCancel = {
                         securityPending = false
@@ -648,10 +691,12 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            beginCountdown(report)
+            startSending(report)
         }
         dialog.setOnDismissListener {
             countdownTimer?.cancel()
+            locationRequestId++
+            resolvedCoordinates = null
             if (securityPending) {
                 pendingSecurityAction = null
                 pendingSecurityCancelAction = null
@@ -659,6 +704,7 @@ class MainActivity : AppCompatActivity() {
         }
         dialog.show()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        requestLocationPermissionIfNeeded(category)
     }
 
     private fun buildReport(

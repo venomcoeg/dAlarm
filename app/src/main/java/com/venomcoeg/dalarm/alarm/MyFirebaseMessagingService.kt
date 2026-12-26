@@ -36,7 +36,9 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 rtId = data["rtId"].orEmpty(),
                 waktuKejadian = data["waktuKejadian"].orEmpty(),
                 detailIsi = data["detailIsi"].orEmpty(),
-                judulRingkas = data["judulRingkas"].orEmpty()
+                judulRingkas = data["judulRingkas"].orEmpty(),
+                latitude = data["latitude"].orEmpty(),
+                longitude = data["longitude"].orEmpty()
             )
         } catch (_: Exception) {
             // Notification failures must not keep a wake lock or crash the FCM handler.

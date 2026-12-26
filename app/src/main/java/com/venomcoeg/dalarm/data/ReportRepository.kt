@@ -98,6 +98,8 @@ class ReportRepository(context: Context) {
         put("detailIsi", detailIsi)
         put("waktuKejadian", waktuKejadian)
         put("timestamp", timestamp)
+        put("latitude", latitude ?: JSONObject.NULL)
+        put("longitude", longitude ?: JSONObject.NULL)
     }
 
     private fun JSONObject.toReport() = ReportItem(
@@ -110,8 +112,13 @@ class ReportRepository(context: Context) {
         judulRingkas = optString("judulRingkas"),
         detailIsi = optString("detailIsi"),
         waktuKejadian = optString("waktuKejadian"),
-        timestamp = optLong("timestamp")
+        timestamp = optLong("timestamp"),
+        latitude = nullableDouble("latitude"),
+        longitude = nullableDouble("longitude")
     )
+
+    private fun JSONObject.nullableDouble(key: String): Double? =
+        if (has(key) && !isNull(key)) optDouble(key).takeUnless { it.isNaN() } else null
 
     private fun reportFromMap(id: String, data: Map<String, Any>): ReportItem = ReportItem(
         id = id,
@@ -123,7 +130,9 @@ class ReportRepository(context: Context) {
         judulRingkas = data["judulRingkas"] as? String ?: "",
         detailIsi = data["detailIsi"] as? String ?: "",
         waktuKejadian = data["waktuKejadian"] as? String ?: "",
-        timestamp = (data["timestamp"] as? Number)?.toLong() ?: 0L
+        timestamp = (data["timestamp"] as? Number)?.toLong() ?: 0L,
+        latitude = (data["latitude"] as? Number)?.toDouble(),
+        longitude = (data["longitude"] as? Number)?.toDouble()
     )
 
     private fun isFirebaseReady(): Boolean = try {

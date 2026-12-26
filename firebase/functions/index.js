@@ -15,6 +15,13 @@ function asString(value, maxLength = MAX_FIELD_LENGTH) {
   return String(value).slice(0, maxLength);
 }
 
+function coordinateString(value) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+  return "";
+}
+
 function timestampString(value, fallback) {
   if (typeof value === "number" && Number.isFinite(value)) {
     return String(Math.trunc(value));
@@ -60,6 +67,8 @@ exports.sendReportAlarmToRt = onDocumentCreated(
       waktuKejadian: asString(report.waktuKejadian, 50),
       judulRingkas: asString(report.judulRingkas, 120),
       detailIsi: asString(report.detailIsi, MAX_FIELD_LENGTH),
+      latitude: coordinateString(report.latitude),
+      longitude: coordinateString(report.longitude),
       timestamp: timestampString(report.timestamp, snapshot.createTime.toMillis()),
     };
 

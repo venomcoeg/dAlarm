@@ -10,5 +10,7 @@ data class ReportItem(
     val judulRingkas: String = "",
     val detailIsi: String = "",
     val waktuKejadian: String = "",
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
