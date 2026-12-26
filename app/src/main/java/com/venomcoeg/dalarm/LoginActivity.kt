@@ -10,12 +10,14 @@ import com.google.android.material.textfield.TextInputEditText
 import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.OnboardingStatus
 import com.venomcoeg.dalarm.util.PoweredByFooter
+import com.venomcoeg.dalarm.util.SecurityGuard
 
 class LoginActivity : AppCompatActivity() {
     private lateinit var authRepository: AuthRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!SecurityGuard.verifyAppIntegrity(this)) return
         authRepository = AuthRepository(this)
 
         if (authRepository.currentSession() != null) {

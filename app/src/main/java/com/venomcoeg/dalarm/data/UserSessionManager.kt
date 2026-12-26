@@ -19,6 +19,14 @@ class UserSessionManager(context: Context) {
             .putString(KEY_RT, profile.rtId)
             .putString(KEY_ROLE, profile.role)
             .putLong(KEY_CREATED_AT, profile.createdAt)
+            .putString(KEY_NIK, profile.nik)
+            .putString(KEY_PROVINSI, profile.provinsi)
+            .putString(KEY_KABUPATEN, profile.kabupaten)
+            .putString(KEY_KECAMATAN, profile.kecamatan)
+            .putString(KEY_KELURAHAN, profile.kelurahan)
+            .putString(KEY_ALAMAT_KTP, profile.alamatKtp)
+            .putString(KEY_DEVICE_ID_HASH, profile.deviceIdHash)
+            .putString(KEY_NIK_HASH, profile.nikHash)
             .apply()
     }
 
@@ -32,7 +40,15 @@ class UserSessionManager(context: Context) {
             nomorWa = preferences.getString(KEY_WHATSAPP, "").orEmpty(),
             rtId = preferences.getString(KEY_RT, "rt_01").orEmpty(),
             role = preferences.getString(KEY_ROLE, "warga").orEmpty(),
-            createdAt = preferences.getLong(KEY_CREATED_AT, 0L)
+            createdAt = preferences.getLong(KEY_CREATED_AT, 0L),
+            nik = preferences.getString(KEY_NIK, "").orEmpty(),
+            provinsi = preferences.getString(KEY_PROVINSI, "").orEmpty(),
+            kabupaten = preferences.getString(KEY_KABUPATEN, "").orEmpty(),
+            kecamatan = preferences.getString(KEY_KECAMATAN, "").orEmpty(),
+            kelurahan = preferences.getString(KEY_KELURAHAN, "").orEmpty(),
+            alamatKtp = preferences.getString(KEY_ALAMAT_KTP, "").orEmpty(),
+            deviceIdHash = preferences.getString(KEY_DEVICE_ID_HASH, "").orEmpty(),
+            nikHash = preferences.getString(KEY_NIK_HASH, "").orEmpty()
         )
     }
 
@@ -50,5 +66,13 @@ class UserSessionManager(context: Context) {
         const val KEY_RT = "rt_id"
         const val KEY_ROLE = "role"
         const val KEY_CREATED_AT = "created_at"
+        const val KEY_NIK = "nik"
+        const val KEY_PROVINSI = "provinsi"
+        const val KEY_KABUPATEN = "kabupaten"
+        const val KEY_KECAMATAN = "kecamatan"
+        const val KEY_KELURAHAN = "kelurahan"
+        const val KEY_ALAMAT_KTP = "alamat_ktp"
+        const val KEY_DEVICE_ID_HASH = "device_id_hash"
+        const val KEY_NIK_HASH = "nik_hash"
     }
 }

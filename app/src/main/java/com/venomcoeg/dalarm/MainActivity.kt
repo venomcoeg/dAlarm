@@ -41,6 +41,7 @@ import com.venomcoeg.dalarm.model.ReportItem
 import com.venomcoeg.dalarm.model.UserProfile
 import com.venomcoeg.dalarm.util.OneShotLocation
 import com.venomcoeg.dalarm.util.PoweredByFooter
+import com.venomcoeg.dalarm.util.SecurityGuard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,6 +72,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!SecurityGuard.verifyAppIntegrity(this)) return
         securityLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             handleSecurityResult(result.resultCode)
         }

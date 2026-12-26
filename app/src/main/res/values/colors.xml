@@ -16,6 +16,12 @@
     <color name="app_status_error">#B91C1C</color>
     <color name="ic_launcher_background">#0F172A</color>
 
+    <!-- Bottom sheet picker (Light Smooth) -->
+    <color name="picker_sheet_background">#FFFFFF</color>
+    <color name="picker_sheet_outline">#CBD5E1</color>
+    <color name="picker_search_background">#F1F5F9</color>
+    <color name="picker_handle">#CBD5E1</color>
+
     <!-- Palet kategori laporan -->
     <color name="category_theft">#8B0000</color>
     <color name="category_emergency">#E64A19</color>

@@ -14,4 +14,10 @@
     <color name="app_control_highlight">#33EF4444</color>
     <color name="app_status_success">#4ADE80</color>
     <color name="app_status_error">#FCA5A5</color>
+
+    <!-- Bottom sheet picker (Dark Smooth) -->
+    <color name="picker_sheet_background">#0F172A</color>
+    <color name="picker_sheet_outline">#334155</color>
+    <color name="picker_search_background">#1E293B</color>
+    <color name="picker_handle">#475569</color>
 </resources>

@@ -10,6 +10,14 @@ service cloud.firestore {
       return rtId is string && rtId.matches('^rt_[0-9]{2}$');
     }
 
+    function validNik(nik) {
+      return nik is string && nik.matches('^[0-9]{16}$');
+    }
+
+    function validSha256(value) {
+      return value is string && value.matches('^[0-9a-f]{64}$');
+    }
+
     function profilePath(uid) {
       return /databases/$(database)/documents/users/$(uid);
     }
@@ -30,10 +38,14 @@ service cloud.firestore {
 
     function validUserProfile(data, uid) {
       return data.keys().hasAll([
-          'uid', 'namaLengkap', 'nomorRumahBlok', 'nomorWa', 'rtId', 'role', 'createdAt'
+          'uid', 'namaLengkap', 'nomorRumahBlok', 'nomorWa', 'rtId', 'role', 'createdAt',
+          'nik', 'provinsi', 'kabupaten', 'kecamatan', 'kelurahan', 'alamatKtp',
+          'deviceIdHash', 'nikHash'
         ])
         && data.keys().hasOnly([
-          'uid', 'namaLengkap', 'nomorRumahBlok', 'nomorWa', 'rtId', 'role', 'createdAt'
+          'uid', 'namaLengkap', 'nomorRumahBlok', 'nomorWa', 'rtId', 'role', 'createdAt',
+          'nik', 'provinsi', 'kabupaten', 'kecamatan', 'kelurahan', 'alamatKtp',
+          'deviceIdHash', 'nikHash'
         ])
         && data.uid == uid
         && data.namaLengkap is string
@@ -45,7 +57,25 @@ service cloud.firestore {
         && data.nomorWa.size() <= 30
         && validRtId(data.rtId)
         && data.role in ['warga', 'pengurus_rt']
-        && data.createdAt is int;
+        && data.createdAt is int
+        && validNik(data.nik)
+        && data.provinsi is string
+        && data.provinsi.size() > 0
+        && data.provinsi.size() <= 100
+        && data.kabupaten is string
+        && data.kabupaten.size() > 0
+        && data.kabupaten.size() <= 100
+        && data.kecamatan is string
+        && data.kecamatan.size() > 0
+        && data.kecamatan.size() <= 100
+        && data.kelurahan is string
+        && data.kelurahan.size() > 0
+        && data.kelurahan.size() <= 100
+        && data.alamatKtp is string
+        && data.alamatKtp.size() > 0
+        && data.alamatKtp.size() <= 500
+        && validSha256(data.deviceIdHash)
+        && validSha256(data.nikHash);
     }
 
     function trustedManagerCreation(data) {
@@ -94,19 +124,42 @@ service cloud.firestore {
         && (request.auth.uid == uid || managerForRt(resource.data.rtId));
 
       // New manager profiles require a trusted custom claim set outside the client app.
+      // The NIK uniqueness lock must be created atomically in the same batch.
       allow create: if signedIn()
         && request.auth.uid == uid
         && validUserProfile(request.resource.data, uid)
-        && (request.resource.data.role == 'warga' || trustedManagerCreation(request.resource.data));
+        && (request.resource.data.role == 'warga' || trustedManagerCreation(request.resource.data))
+        && existsAfter(/databases/$(database)/documents/nik_index/$(request.resource.data.nikHash))
+        && getAfter(/databases/$(database)/documents/nik_index/$(request.resource.data.nikHash)).data.uid == uid;
 
-      // A user may edit contact/profile details, but cannot change their RT or self-promote.
+      // A user may edit contact/profile details, but cannot change their RT,
+      // self-promote, or swap their NIK / uniqueness lock.
       allow update: if signedIn()
         && request.auth.uid == uid
         && validUserProfile(request.resource.data, uid)
         && request.resource.data.rtId == resource.data.rtId
         && request.resource.data.role == resource.data.role
-        && request.resource.data.createdAt == resource.data.createdAt;
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.nik == resource.data.nik
+        && request.resource.data.nikHash == resource.data.nikHash;
 
+      allow delete: if false;
+    }
+
+    match /nik_index/{nikHash} {
+      // One NIK (stored only as its SHA-256 hash) may be registered once.
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+
+      allow create: if signedIn()
+        && validSha256(nikHash)
+        && request.resource.data.keys().hasAll(['uid', 'nikHash', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'nikHash', 'createdAt'])
+        && request.resource.data.nikHash == nikHash
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt is int
+        && !exists(/databases/$(database)/documents/nik_index/$(nikHash));
+
+      allow update: if false;
       allow delete: if false;
     }
 
