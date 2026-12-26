@@ -7,6 +7,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.venomcoeg.dalarm.data.ThemeManager
 import com.venomcoeg.dalarm.util.DeveloperInfo
 
 class AboutActivity : AppCompatActivity() {
@@ -18,6 +20,21 @@ class AboutActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.aboutDescription).text =
             "${DeveloperInfo.APPLICATION_DESCRIPTION}. Proyek open-source ini membantu warga berbagi laporan dan menerima peringatan darurat dengan pendekatan event-driven yang hemat baterai. dAlarm tidak menjalankan service 24 jam atau polling."
         findViewById<TextView>(R.id.aboutVersion).text = "Versi ${appVersion()}"
+        val themeLabel = findViewById<TextView>(R.id.currentThemeLabel)
+        themeLabel.text = "Tema aktif: ${ThemeManager.selectedTheme(this).title}"
+        findViewById<MaterialButton>(R.id.changeThemeButton).setOnClickListener {
+            val themes = ThemeManager.Theme.values()
+            val selectedIndex = themes.indexOf(ThemeManager.selectedTheme(this))
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Pilih Tema")
+                .setSingleChoiceItems(themes.map { it.title }.toTypedArray(), selectedIndex) { dialog, which ->
+                    dialog.dismiss()
+                    ThemeManager.setTheme(this, themes[which])
+                    recreate()
+                }
+                .setNegativeButton("Batal", null)
+                .show()
+        }
         findViewById<TextView>(R.id.developerName).text = DeveloperInfo.DEVELOPER_NAME
         findViewById<TextView>(R.id.githubInfo).text = "GitHub: ${DeveloperInfo.GITHUB_URL.removePrefix("https://")}"
         findViewById<TextView>(R.id.licenseInfo).text = "Lisensi: ${DeveloperInfo.LICENSE_NAME}"

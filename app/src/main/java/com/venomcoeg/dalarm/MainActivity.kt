@@ -1,7 +1,7 @@
 package com.venomcoeg.dalarm
 
 import android.content.Intent
-import android.graphics.Color
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.CountDownTimer
@@ -12,6 +12,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -19,6 +20,7 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -33,6 +35,7 @@ import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.OnboardingStatus
 import com.venomcoeg.dalarm.data.ReportRepository
 import com.venomcoeg.dalarm.data.SecurityManager
+import com.venomcoeg.dalarm.data.ThemeManager
 import com.venomcoeg.dalarm.model.ReportItem
 import com.venomcoeg.dalarm.model.UserProfile
 import java.text.SimpleDateFormat
@@ -187,23 +190,51 @@ class MainActivity : AppCompatActivity() {
     private fun setupHeader() {
         findViewById<TextView>(R.id.profileHeader).text =
             "RT ${profile.rtId.removePrefix("rt_")}  ·  ${profile.namaLengkap}"
-        findViewById<MaterialButton>(R.id.securityButton).setOnClickListener {
-            launchSecurity(SecurityLockActivity.MODE_CREATE, PURPOSE_SECURITY_SETTINGS)
+        findViewById<MaterialButton>(R.id.headerMenuButton).setOnClickListener { anchor ->
+            PopupMenu(this, anchor).apply {
+                menu.add(0, MENU_SECURITY, 0, "Keamanan")
+                menu.add(0, MENU_PERMISSIONS, 1, "Cek Izin Sistem / HP")
+                menu.add(0, MENU_THEME, 2, "Tema Tampilan")
+                menu.add(0, MENU_ABOUT, 3, "Tentang")
+                menu.add(0, MENU_LOGOUT, 4, "Keluar")
+                setOnMenuItemClickListener { item ->
+                    when (item.itemId) {
+                        MENU_SECURITY -> launchSecurity(
+                            SecurityLockActivity.MODE_CREATE,
+                            PURPOSE_SECURITY_SETTINGS
+                        )
+                        MENU_PERMISSIONS -> {
+                            onboardingRecheckInProgress = true
+                            startActivity(
+                                Intent(this@MainActivity, OnboardingChecklistActivity::class.java)
+                                    .putExtra(OnboardingChecklistActivity.EXTRA_RECHECK, true)
+                            )
+                        }
+                        MENU_THEME -> showThemePicker()
+                        MENU_ABOUT -> startActivity(Intent(this@MainActivity, AboutActivity::class.java))
+                        MENU_LOGOUT -> {
+                            authRepository.logout()
+                            openLogin()
+                        }
+                    }
+                    true
+                }
+            }.show()
         }
-        findViewById<MaterialButton>(R.id.permissionCheckButton).setOnClickListener {
-            onboardingRecheckInProgress = true
-            startActivity(
-                Intent(this, OnboardingChecklistActivity::class.java)
-                    .putExtra(OnboardingChecklistActivity.EXTRA_RECHECK, true)
-            )
-        }
-        findViewById<MaterialButton>(R.id.aboutButton).setOnClickListener {
-            startActivity(Intent(this, AboutActivity::class.java))
-        }
-        findViewById<MaterialButton>(R.id.logoutButton).setOnClickListener {
-            authRepository.logout()
-            openLogin()
-        }
+    }
+
+    private fun showThemePicker() {
+        val themes = ThemeManager.Theme.entries
+        val selectedIndex = themes.indexOf(ThemeManager.selectedTheme(this)).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Pilih Tema")
+            .setSingleChoiceItems(themes.map { it.title }.toTypedArray(), selectedIndex) { dialog, which ->
+                dialog.dismiss()
+                ThemeManager.setTheme(this, themes[which])
+                recreate()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun setupHomeActions() {
@@ -333,7 +364,7 @@ class MainActivity : AppCompatActivity() {
         val statusText = TextView(this).apply {
             text = "Setelah menekan Kirim, Anda memiliki 3 detik untuk membatalkan."
             textSize = 14f
-            setTextColor(Color.rgb(91, 100, 114))
+            setTextColor(ContextCompat.getColor(context, R.color.app_text_secondary))
             setPadding(0, dp(12), 0, dp(4))
         }
 
@@ -341,6 +372,11 @@ class MainActivity : AppCompatActivity() {
             val inputLayout = TextInputLayout(this).apply {
                 this.hint = label
                 boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
+                boxBackgroundColor = ContextCompat.getColor(context, R.color.app_surface)
+                boxStrokeColor = ContextCompat.getColor(context, R.color.app_outline)
+                setHintTextColor(
+                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.app_text_secondary))
+                )
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -351,6 +387,8 @@ class MainActivity : AppCompatActivity() {
                 setText(initial)
                 textSize = 17f
                 minHeight = dp(if (multiline) 96 else 56)
+                setTextColor(ContextCompat.getColor(context, R.color.app_text_primary))
+                setHintTextColor(ContextCompat.getColor(context, R.color.app_text_secondary))
                 if (multiline) {
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                         InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -370,7 +408,7 @@ class MainActivity : AppCompatActivity() {
                 text = label
                 textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.rgb(55, 65, 81))
+                setTextColor(ContextCompat.getColor(context, R.color.app_text_primary))
                 setPadding(0, dp(4), 0, dp(4))
             }
             content.addView(labelView)
@@ -645,5 +683,10 @@ class MainActivity : AppCompatActivity() {
         const val PURPOSE_SECURITY_SETTINGS = "security_settings"
         const val SECURITY_PROMPT_PREFS = "dalarm_security_prompt"
         const val KEY_SECURITY_PROMPT_SEEN = "pin_prompt_seen"
+        const val MENU_SECURITY = 1001
+        const val MENU_PERMISSIONS = 1002
+        const val MENU_ABOUT = 1003
+        const val MENU_LOGOUT = 1004
+        const val MENU_THEME = 1005
     }
 }

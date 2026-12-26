@@ -244,11 +244,11 @@ class OnboardingChecklistActivity : AppCompatActivity() {
     private fun setStatus(iconId: Int, textId: Int, allowed: Boolean, success: String, failure: String) {
         findViewById<TextView>(iconId).apply {
             text = if (allowed) "✓" else "✕"
-            setTextColor(if (allowed) 0xFF188038.toInt() else 0xFFB42318.toInt())
+            setTextColor(getColor(if (allowed) R.color.app_status_success else R.color.app_status_error))
         }
         findViewById<TextView>(textId).apply {
             text = if (allowed) success else failure
-            setTextColor(if (allowed) 0xFF188038.toInt() else 0xFFB42318.toInt())
+            setTextColor(getColor(if (allowed) R.color.app_status_success else R.color.app_status_error))
         }
     }
 

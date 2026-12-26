@@ -1,11 +1,11 @@
 package com.venomcoeg.dalarm
 
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.venomcoeg.dalarm.model.ReportItem
 import java.text.SimpleDateFormat
@@ -53,13 +53,19 @@ class ReportAdapter : RecyclerView.Adapter<ReportAdapter.ReportViewHolder>() {
         private val detail: TextView = itemView.findViewById(R.id.reportDetail)
 
         fun bind(report: ReportItem) {
-            val (label, color) = categoryStyle(report.kategori)
+            val (label, colorRes) = categoryStyle(report.kategori)
             categoryBadge.text = label
             categoryBadge.background = GradientDrawable().apply {
                 cornerRadius = 24f
-                setColor(color)
+                setColor(ContextCompat.getColor(itemView.context, colorRes))
             }
-            categoryBadge.setTextColor(if (report.kategori == CATEGORY_WARNING) Color.rgb(48, 39, 0) else Color.WHITE)
+            categoryBadge.setTextColor(
+                ContextCompat.getColor(
+                    itemView.context,
+                    if (report.kategori == CATEGORY_WARNING) R.color.category_warning_text
+                    else R.color.category_badge_text
+                )
+            )
             title.text = report.judulRingkas
             reporter.text = "${report.pelaporNama} · ${report.nomorRumahBlok}"
             eventTime.text = "Kejadian: ${report.waktuKejadian}  •  ${formatTimestamp(report.timestamp)}"
@@ -70,11 +76,11 @@ class ReportAdapter : RecyclerView.Adapter<ReportAdapter.ReportViewHolder>() {
             SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID")).format(Date(timestamp))
 
         private fun categoryStyle(category: String): Pair<String, Int> = when (category) {
-            CATEGORY_THEFT -> "Pencurian" to Color.rgb(139, 0, 0)
-            CATEGORY_HELP -> "Pertolongan" to Color.rgb(230, 74, 25)
-            CATEGORY_WARNING -> "Waspada" to Color.rgb(249, 168, 37)
-            CATEGORY_GATHERING -> "Kumpulan" to Color.rgb(25, 118, 210)
-            else -> "Info" to Color.rgb(96, 125, 95)
+            CATEGORY_THEFT -> "Pencurian" to R.color.category_theft
+            CATEGORY_HELP -> "Pertolongan" to R.color.category_emergency
+            CATEGORY_WARNING -> "Waspada" to R.color.category_warning
+            CATEGORY_GATHERING -> "Kumpulan" to R.color.category_group
+            else -> "Info" to R.color.category_info
         }
     }
 

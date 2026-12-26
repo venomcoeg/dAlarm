@@ -1,8 +1,25 @@
 <resources>
-    <!-- Palet kategori dAlarm -->
+    <!-- dAlarm Smooth palettes: Light Smooth is the base; Dark Smooth is in values-night. -->
+    <color name="app_background">#F8FAFC</color>
+    <color name="app_surface">#FFFFFF</color>
+    <color name="app_surface_alt">#F1F5F9</color>
+    <color name="app_outline">#CBD5E1</color>
+    <color name="app_text_primary">#0F172A</color>
+    <color name="app_text_secondary">#475569</color>
+    <color name="app_accent">#B91C1C</color>
+    <color name="app_accent_variant">#991B1B</color>
+    <color name="app_on_accent">#FFFFFF</color>
+    <color name="app_control_highlight">#33B91C1C</color>
+    <color name="app_status_success">#15803D</color>
+    <color name="app_status_error">#B91C1C</color>
+    <color name="ic_launcher_background">#0F172A</color>
+
+    <!-- Palet kategori laporan -->
     <color name="category_theft">#8B0000</color>
     <color name="category_emergency">#E64A19</color>
     <color name="category_warning">#F9A825</color>
+    <color name="category_warning_text">#302600</color>
+    <color name="category_badge_text">#FFFFFF</color>
     <color name="category_group">#1976D2</color>
     <color name="category_info">#607D5F</color>
 </resources>

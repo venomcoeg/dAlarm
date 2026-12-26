@@ -1,0 +1,15 @@
+<resources>
+    <!-- Dark Smooth palette -->
+    <color name="app_background">#0F172A</color>
+    <color name="app_surface">#1E293B</color>
+    <color name="app_surface_alt">#1F2937</color>
+    <color name="app_outline">#334155</color>
+    <color name="app_text_primary">#F1F5F9</color>
+    <color name="app_text_secondary">#94A3B8</color>
+    <color name="app_accent">#EF4444</color>
+    <color name="app_accent_variant">#DC2626</color>
+    <color name="app_on_accent">#FFFFFF</color>
+    <color name="app_control_highlight">#33EF4444</color>
+    <color name="app_status_success">#4ADE80</color>
+    <color name="app_status_error">#FCA5A5</color>
+</resources>

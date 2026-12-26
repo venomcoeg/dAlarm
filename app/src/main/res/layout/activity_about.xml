@@ -3,8 +3,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8FAFC"
-    android:fillViewport="true">
+    android:background="?android:attr/colorBackground"
+    android:clipToPadding="false"
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -30,7 +32,7 @@
             android:layout_marginTop="12dp"
             android:gravity="center"
             android:text="dAlarm"
-            android:textColor="@color/category_theft"
+            android:textColor="?attr/colorPrimary"
             android:textSize="34sp"
             android:textStyle="bold" />
 
@@ -41,16 +43,43 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:text="Versi 1.0"
-            android:textColor="#64748B"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/currentThemeLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="15sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/changeThemeButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:minHeight="48dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:ellipsize="none"
+            android:maxLines="2"
+            android:text="Pengaturan Tema"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="16sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="?attr/colorOutline" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            app:cardBackgroundColor="?attr/colorSurface"
             app:cardCornerRadius="16dp"
             app:cardElevation="2dp"
-            app:strokeColor="#E5E7EB"
+            app:strokeColor="?attr/colorOutline"
             app:strokeWidth="1dp">
             <LinearLayout
                 android:layout_width="match_parent"
@@ -61,7 +90,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Tentang dAlarm"
-                    android:textColor="#111827"
+                    android:textColor="?attr/colorOnSurface"
                     android:textSize="20sp"
                     android:textStyle="bold" />
                 <TextView
@@ -71,7 +100,7 @@
                     android:layout_marginTop="8dp"
                     android:lineSpacingExtra="4dp"
                     android:text="Layanan Masyarakat &amp; Alarm Warga RT. Proyek open-source ini membantu warga berbagi laporan dan menerima peringatan darurat dengan pendekatan event-driven yang hemat baterai. dAlarm tidak menjalankan service 24 jam atau polling."
-                    android:textColor="#374151"
+                    android:textColor="?attr/colorOnSurface"
                     android:textSize="17sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -80,9 +109,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            app:cardBackgroundColor="?attr/colorSurface"
             app:cardCornerRadius="16dp"
             app:cardElevation="2dp"
-            app:strokeColor="#E5E7EB"
+            app:strokeColor="?attr/colorOutline"
             app:strokeWidth="1dp">
             <LinearLayout
                 android:layout_width="match_parent"
@@ -93,7 +123,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="Tentang Developer"
-                    android:textColor="#111827"
+                    android:textColor="?attr/colorOnSurface"
                     android:textSize="20sp"
                     android:textStyle="bold" />
                 <TextView
@@ -102,7 +132,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:text="Arya Cell (venomcoeg)"
-                    android:textColor="#1F2937"
+                    android:textColor="?attr/colorOnSurface"
                     android:textSize="18sp"
                     android:textStyle="bold" />
                 <TextView
@@ -111,7 +141,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
                     android:text="GitHub: github.com/venomcoeg"
-                    android:textColor="#4B5563"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="16sp" />
                 <TextView
                     android:id="@+id/licenseInfo"
@@ -119,22 +149,29 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
                     android:text="Lisensi: Apache-2.0 License"
-                    android:textColor="#4B5563"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="16sp" />
                 <TextView
                     android:id="@+id/developerNotice"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="7dp"
-                    android:textColor="#64748B"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="14sp" />
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/openGithubButton"
                     android:layout_width="match_parent"
-                    android:layout_height="58dp"
-                    android:layout_marginTop="16dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:minHeight="48dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp"
+                    android:ellipsize="none"
+                    android:maxLines="2"
                     android:text="Buka Profil GitHub"
+                    android:textColor="@color/app_on_accent"
                     android:textSize="17sp"
+                    app:backgroundTint="?attr/colorPrimary"
                     app:cornerRadius="12dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -145,17 +182,24 @@
             android:layout_marginTop="14dp"
             android:gravity="center"
             android:text="Powered by dAlarm · venomcoeg"
-            android:textColor="#64748B"
+            android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="14sp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/aboutBackButton"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_marginTop="16dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:minHeight="48dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp"
+            android:ellipsize="none"
+            android:maxLines="2"
             android:text="Kembali"
+            android:textColor="?attr/colorOnSurface"
             android:textSize="17sp"
-            app:cornerRadius="12dp" />
+            app:cornerRadius="12dp"
+            app:strokeColor="?attr/colorOutline" />
     </LinearLayout>
 </ScrollView>
