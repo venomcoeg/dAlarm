@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F8FAFC"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingTop="22dp"
+        android:paddingEnd="18dp"
+        android:paddingBottom="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="Siapkan Alarm dAlarm"
+            android:textColor="@color/category_theft"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="16dp"
+            android:gravity="center"
+            android:lineSpacingExtra="3dp"
+            android:text="Mari cek izin agar kabar darurat dari tetangga dapat terdengar dan terlihat. Anda tetap bisa melanjutkan jika ingin mengaturnya nanti."
+            android:textColor="#4B5563"
+            android:textSize="17sp" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="11dp"
+            app:cardCornerRadius="15dp"
+            app:cardElevation="2dp"
+            app:strokeColor="#E5E7EB"
+            app:strokeWidth="1dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="15dp">
+                <TextView android:id="@+id/notificationStatusIcon" android:layout_width="44dp" android:layout_height="wrap_content" android:gravity="center" android:text="❌" android:textSize="28sp" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="1. Izin Notifikasi" android:textColor="#111827" android:textSize="18sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/notificationStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Belum diperiksa" android:textColor="#B42318" android:textSize="15sp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Penting agar alarm darurat dari tetangga dapat muncul dan berbunyi." android:textColor="#4B5563" android:textSize="15sp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/notificationActionButton" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="9dp" android:text="Izinkan Notifikasi" android:textSize="16sp" app:cornerRadius="11dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="11dp"
+            app:cardCornerRadius="15dp"
+            app:cardElevation="2dp"
+            app:strokeColor="#E5E7EB"
+            app:strokeWidth="1dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="15dp">
+                <TextView android:id="@+id/fullScreenStatusIcon" android:layout_width="44dp" android:layout_height="wrap_content" android:gravity="center" android:text="❌" android:textSize="28sp" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="2. Tampil di Layar Terkunci" android:textColor="#111827" android:textSize="18sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/fullScreenStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Belum diperiksa" android:textColor="#B42318" android:textSize="15sp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Izin layar penuh membantu peringatan penting terlihat saat layar terkunci (Android 14+)." android:textColor="#4B5563" android:textSize="15sp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/fullScreenActionButton" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="9dp" android:text="Buka Pengaturan Layar Penuh" android:textSize="15sp" app:cornerRadius="11dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="11dp"
+            app:cardCornerRadius="15dp"
+            app:cardElevation="2dp"
+            app:strokeColor="#E5E7EB"
+            app:strokeWidth="1dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="15dp">
+                <TextView android:id="@+id/batteryStatusIcon" android:layout_width="44dp" android:layout_height="wrap_content" android:gravity="center" android:text="❌" android:textSize="28sp" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="3. Penghemat Baterai" android:textColor="#111827" android:textSize="18sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/batteryStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Belum diperiksa" android:textColor="#B42318" android:textSize="15sp" />
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Minta HP tidak menidurkan dAlarm agar peringatan penting dapat diterima tepat waktu. Tidak ada layanan 24 jam yang dijalankan." android:textColor="#4B5563" android:textSize="15sp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/batteryActionButton" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="9dp" android:text="Atur Penghemat Baterai" android:textSize="15sp" app:cornerRadius="11dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="11dp"
+            app:cardCornerRadius="15dp"
+            app:cardElevation="2dp"
+            app:strokeColor="#E5E7EB"
+            app:strokeWidth="1dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:padding="15dp">
+                <TextView android:id="@+id/autostartStatusIcon" android:layout_width="44dp" android:layout_height="wrap_content" android:gravity="center" android:text="❌" android:textSize="28sp" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="4. Mulai Otomatis / Autostart" android:textColor="#111827" android:textSize="18sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/autostartStatusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Belum dikonfirmasi" android:textColor="#B42318" android:textSize="15sp" />
+                    <TextView android:id="@+id/autostartDescription" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Beberapa merek HP memiliki pengaturan tambahan untuk aplikasi latar belakang." android:textColor="#4B5563" android:textSize="15sp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/autostartGuideButton" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="9dp" android:text="Panduan Autostart HP Ini" android:textSize="15sp" app:cornerRadius="11dp" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/autostartDoneButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="6dp" android:text="Saya Sudah Mengaktifkan" android:textSize="15sp" app:cornerRadius="11dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:id="@+id/checklistSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="8dp"
+            android:gravity="center"
+            android:text="Periksa status izin di atas."
+            android:textColor="#374151"
+            android:textSize="16sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/continueButton"
+            android:layout_width="match_parent"
+            android:layout_height="62dp"
+            android:text="Lanjut ke Beranda"
+            android:textSize="19sp"
+            android:textStyle="bold"
+            app:cornerRadius="14dp" />
+    </LinearLayout>
+</ScrollView>

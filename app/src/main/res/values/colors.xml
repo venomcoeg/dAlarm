@@ -1,0 +1,8 @@
+<resources>
+    <!-- Palet kategori dAlarm -->
+    <color name="category_theft">#8B0000</color>
+    <color name="category_emergency">#E64A19</color>
+    <color name="category_warning">#F9A825</color>
+    <color name="category_group">#1976D2</color>
+    <color name="category_info">#607D5F</color>
+</resources>

@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.DAlarm" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/category_theft</item>
+        <item name="colorPrimaryVariant">@color/category_theft</item>
+        <item name="colorSecondary">@color/category_group</item>
+    </style>
+</resources>

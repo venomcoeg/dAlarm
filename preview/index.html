@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111827">
+  <title>dAlarm — Tahap 8</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b1020; color: #f8fafc; --panel:#111b30; --line:#334155; --muted:#aab6ca; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; padding: 18px 14px 88px; background: radial-gradient(ellipse at top, #202b49 0, #0b1020 58%); }
+    main { width: min(980px, 100%); margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 2px 18px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-logo { display:block; width:48px; height:48px; flex:0 0 auto; }
+    h1 { margin:0; font-size:1.45rem; letter-spacing:-.04em; }
+    .profile { margin-top:3px; color:var(--muted); font-size:.9rem; }
+    .header-actions { display:flex; align-items:center; gap:9px; }
+    .stage { color:#cbd5e1; border:1px solid var(--line); border-radius:30px; padding:7px 10px; font-size:.78rem; white-space:nowrap; }
+    button { font:inherit; cursor:pointer; }
+    .logout { border:1px solid #4b5563; color:#e2e8f0; background:transparent; border-radius:9px; padding:8px 11px; font-weight:700; }
+    .build { margin-bottom:17px; padding:10px 13px; border:1px solid #1f6c50; border-radius:11px; color:#bbf7d0; background:#103328; font-size:.92rem; font-weight:700; }
+    .workspace { min-height:550px; padding:clamp(18px, 4vw, 28px); border:1px solid var(--line); border-radius:22px; background:rgb(15 23 42 / 91%); box-shadow:0 20px 60px #0005; }
+    .panel-title { margin:0 0 6px; font-size:1.35rem; }
+    .sub { margin:0 0 18px; color:var(--muted); line-height:1.5; }
+    .home-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+    .category { min-height:110px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:7px; padding:18px; border:0; border-radius:17px; text-align:left; color:white; box-shadow:0 7px 20px #0003; transition:transform .12s ease, filter .12s ease; }
+    .category:hover { transform:translateY(-2px); filter:brightness(1.08); }
+    .category strong { font-size:1.2rem; }
+    .category span { font-size:.88rem; opacity:.9; }
+    .theft { background:#8B0000; }.help { background:#E64A19; }.warning { color:#302600; background:#F9A825; }.gathering { background:#1976D2; }.info { background:#607D5F; }
+    .nav { position:fixed; z-index:5; bottom:0; left:0; right:0; display:flex; justify-content:center; gap:8px; padding:10px 14px max(10px, env(safe-area-inset-bottom)); border-top:1px solid #334155; background:#0b1020ee; backdrop-filter:blur(12px); }
+    .nav button { width:min(220px, 48%); min-height:48px; border:1px solid transparent; border-radius:12px; color:#cbd5e1; background:transparent; font-weight:750; }
+    .nav button.active { border-color:#415474; color:white; background:#1b2942; }
+    .history-tools { display:flex; gap:10px; margin:15px 0; }
+    select, input, textarea { width:100%; min-height:47px; padding:11px 12px; border:1px solid #475569; border-radius:10px; outline:none; color:#f8fafc; background:#0b1222; font:inherit; font-size:1rem; }
+    select:focus, input:focus, textarea:focus { border-color:#60a5fa; box-shadow:0 0 0 3px #3b82f633; }
+    .history-tools select { flex:1; }
+    .refresh { min-width:130px; border:1px solid #52627a; border-radius:10px; color:#e2e8f0; background:#172238; font-weight:750; }
+    .status { margin:9px 0 13px; color:var(--muted); font-size:.88rem; }
+    .report-list { display:grid; gap:11px; }
+    .report { padding:15px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+    .badge { display:inline-block; padding:5px 10px; border-radius:20px; color:white; font-size:.8rem; font-weight:800; }
+    .badge.pencurian { background:#8B0000; }.badge.pertolongan { background:#E64A19; }.badge.waspada { color:#302600; background:#F9A825; }.badge.kumpulan { background:#1976D2; }.badge.info { background:#607D5F; }
+    .report h3 { margin:9px 0 5px; font-size:1.1rem; }
+    .meta { color:#b4c0d2; font-size:.88rem; line-height:1.55; }
+    .detail { margin:10px 0 0; color:#e2e8f0; line-height:1.5; white-space:pre-wrap; }
+    .empty { padding:30px 12px; border:1px dashed #475569; border-radius:13px; text-align:center; color:var(--muted); }
+    .modal-backdrop { position:fixed; z-index:10; inset:0; display:none; place-items:center; padding:18px; background:#020617bb; }
+    .modal-backdrop.open { display:grid; }
+    .modal { width:min(540px,100%); max-height:min(88vh,850px); overflow:auto; padding:22px; border:1px solid #475569; border-radius:20px; background:#111b30; box-shadow:0 22px 80px #0009; }
+    .modal-top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:4px; }
+    .modal h2 { margin:0; font-size:1.4rem; }
+    .close { width:38px; height:38px; border:1px solid #475569; border-radius:10px; color:#e2e8f0; background:#1b2942; font-size:1.2rem; }
+    .modal-intro { margin:5px 0 17px; color:var(--muted); font-size:.9rem; }
+    .field { margin:12px 0; }
+    label { display:block; margin:0 0 7px; color:#e2e8f0; font-size:.92rem; font-weight:700; }
+    textarea { min-height:96px; resize:vertical; }
+    .countdown { display:none; margin:13px 0 0; padding:10px 12px; border:1px solid #854d0e; border-radius:10px; color:#fde68a; background:#422006; font-size:.91rem; }
+    .modal-actions { display:flex; gap:10px; margin-top:17px; }
+    .send, .cancel-send { flex:1; min-height:49px; border-radius:11px; font-weight:800; }
+    .checkline { display:flex; align-items:center; gap:11px; margin:16px 0; color:#e2e8f0; }
+    .checkline input { width:22px; min-height:22px; height:22px; margin:0; accent-color:#60a5fa; }
+    .security-hint { margin:12px 0; padding:11px 12px; border:1px solid #344c71; border-radius:10px; color:#cbd5e1; background:#13213a; font-size:.88rem; line-height:1.45; }
+    .send { border:0; color:white; background:#a31313; }.cancel-send { border:1px solid #52627a; color:#e2e8f0; background:#172238; }
+    .alarm-test-panel { margin-top:22px; padding:16px; border:1px dashed #53647d; border-radius:15px; background:#0c1425; }
+    .alarm-test-panel label { color:#d5deeb; }
+    .alarm-test-panel select { margin-bottom:9px; }
+    .alarm-test-panel .refresh { width:100%; min-height:50px; }
+    .note { color:#94a3b8; font-size:.82rem; line-height:1.45; }
+    .alarm-overlay { position:fixed; z-index:30; inset:0; display:none; overflow:auto; align-items:center; justify-content:center; padding:24px 16px; color:white; }
+    .alarm-overlay.open { display:flex; }
+    .alarm-overlay.pencurian { background:#700000; }.alarm-overlay.pertolongan { background:#96300e; }.alarm-overlay.waspada { color:#fff; background:#745000; }.alarm-overlay.kumpulan { background:#124c84; }.alarm-overlay.info { background:#2a5330; }
+    .alarm-screen { width:min(660px,100%); text-align:center; }
+    .alarm-brand { margin:0; font-size:2.1rem; font-weight:900; }
+    .alarm-badge { display:inline-block; margin:12px 0; padding:8px 17px; border-radius:30px; color:white; background:#8b0000; font-size:1.05rem; font-weight:850; }
+    .alarm-overlay.waspada .alarm-badge { color:#302600; background:#F9A825; }.alarm-overlay.pertolongan .alarm-badge { background:#E64A19; }.alarm-overlay.kumpulan .alarm-badge { background:#1976D2; }.alarm-overlay.info .alarm-badge { background:#607D5F; }
+    .alarm-card { margin:10px auto 15px; padding:22px; border-radius:20px; color:#111827; background:#fff; box-shadow:0 16px 50px #0005; text-align:left; }
+    .alarm-card h2 { margin:0 0 10px; font-size:1.65rem; }.alarm-meta { color:#4b5563; font-size:1rem; line-height:1.55; }.alarm-detail { margin-top:15px; font-size:1.3rem; font-weight:750; line-height:1.5; white-space:pre-wrap; }
+    .alarm-countdown { margin:15px 0; color:white; font-size:1.05rem; font-weight:800; }
+    .alarm-overlay.waspada .alarm-countdown { color:#fff4c2; }
+    .alarm-action { display:block; width:100%; min-height:66px; margin:11px 0; padding:13px; border:0; border-radius:14px; color:#192333; background:#fff; font:inherit; font-size:1.1rem; font-weight:850; }
+    .alarm-action.confirm { color:white; background:#173d2a; }
+    .about-brand { display:flex; align-items:center; gap:13px; margin-bottom:18px; }
+    .about-brand img { width:66px; height:66px; object-fit:contain; border-radius:13px; }
+    .about-grid { display:grid; gap:10px; margin:18px 0; }
+    .about-row { padding:12px; border:1px solid #334155; border-radius:10px; background:#0b1222; }
+    .about-row small { display:block; margin-bottom:4px; color:#94a3b8; }
+    .about-row strong, .about-row a { color:#e2e8f0; overflow-wrap:anywhere; }
+    .about-open { display:block; margin-top:8px; padding:13px; border-radius:11px; color:white; background:#a31313; text-align:center; text-decoration:none; font-weight:800; }
+    .alarm-sound { min-height:46px; padding:9px 14px; border:1px solid #ffffff99; border-radius:11px; color:white; background:#0002; font-weight:750; }
+    .notif-remaining { margin-top:12px; color:#d5deeb; font-size:.86rem; }
+    .toast { position:fixed; z-index:50; bottom:82px; left:50%; width:max-content; max-width:calc(100% - 28px); transform:translate(-50%, 20px); opacity:0; pointer-events:none; padding:12px 16px; border:1px solid #1f6c50; border-radius:12px; color:#dcfce7; background:#103328; box-shadow:0 12px 35px #0007; transition:all .2s ease; }
+    .toast.show { transform:translate(-50%,0); opacity:1; }
+    @media (max-width:580px) { body { padding-left:10px; padding-right:10px; } .home-grid { grid-template-columns:1fr; gap:9px; }.category { min-height:76px; padding:13px 16px; }.category span { font-size:.83rem; }.workspace { min-height:calc(100vh - 160px); padding:17px; }.stage { display:none; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><img class="brand-logo" src="logo_dalarm.png" alt="Logo dAlarm"><div><h1>dAlarm</h1><div class="profile">RT 01 · Warga Demo</div></div></div>
+    <div class="header-actions"><span class="stage">TAHAP 8</span><button id="openSecurity" class="logout" type="button">Keamanan</button><button id="openAbout" class="logout" type="button">Tentang</button><button id="logout" class="logout" type="button">Keluar</button></div>
+  </header>
+  <div class="build">✓ &nbsp; Tahap 8 — Branding resmi, About Developer read-only, Apache-2.0</div>
+  <details class="security-hint">
+    <summary>Contoh payload FCM ke topic rt_01</summary>
+    <pre style="overflow:auto;white-space:pre-wrap;color:#a5f3fc">{
+  "id": "report-123",
+  "kategori": "pencurian",
+  "pelaporNama": "Warga Contoh",
+  "nomorRumahBlok": "A-01",
+  "rtId": "rt_01",
+  "waktuKejadian": "21:15",
+  "judulRingkas": "Pencurian: Motor",
+  "detailIsi": "Motor hilang di depan rumah",
+  "timestamp": "1766783700000"
+}</pre>
+    <span class="small">Data-only · android.priority = high · tidak memakai field notification</span>
+  </details>
+  <div id="notificationState" class="security-hint" hidden>Notifikasi alarm tetap berada di status bar (simulasi).</div>
+
+  <section class="workspace">
+    <div id="homePanel">
+      <h2 class="panel-title">Beranda · One-Tap Menu</h2>
+      <p class="sub">Pilih jenis laporan. Form singkat membantu warga menyampaikan informasi dengan cepat.</p>
+      <div class="home-grid">
+        <button class="category theft" data-category="pencurian"><strong>Pencurian</strong><span>Laporkan kehilangan atau pencurian</span></button>
+        <button class="category help" data-category="pertolongan"><strong>Pertolongan</strong><span>Medis, kecelakaan, kebakaran, bencana</span></button>
+        <button class="category warning" data-category="waspada"><strong>Waspada</strong><span>Bagikan peringatan lingkungan</span></button>
+        <button class="category gathering" data-category="kumpulan"><strong>Kumpulan</strong><span>Agenda dan kegiatan warga</span></button>
+        <button class="category info" data-category="info"><strong>Info</strong><span>Sampaikan informasi penting</span></button>
+      </div>
+      <div class="alarm-test-panel">
+        <label for="alarmCategoryPick">Simulasi kategori alarm</label>
+        <select id="alarmCategoryPick">
+          <option value="pencurian">Pencurian — Darurat</option>
+          <option value="pertolongan">Pertolongan — Darurat</option>
+          <option value="waspada">Waspada</option>
+          <option value="kumpulan">Kumpulan</option>
+          <option value="info">Info</option>
+        </select>
+        <button id="simulateAlarm" class="refresh" type="button">Tes Simulasi Alarm Lockscreen</button>
+        <p class="note">Simulasi overlay, countdown, dan beep opsional. Push asli memakai FCM data berprioritas tinggi.</p>
+      </div>
+    </div>
+
+    <div id="historyPanel" hidden>
+      <h2 class="panel-title">Riwayat / Log Laporan</h2>
+      <p class="sub">Daftar laporan RT Anda, terbaru ditampilkan lebih dahulu.</p>
+      <div class="history-tools">
+        <select id="categoryFilter" aria-label="Filter kategori">
+          <option value="all">Semua kategori</option>
+          <option value="pencurian">Pencurian</option>
+          <option value="pertolongan">Pertolongan</option>
+          <option value="waspada">Waspada</option>
+          <option value="kumpulan">Kumpulan</option>
+          <option value="info">Info</option>
+        </select>
+        <button id="refresh" class="refresh" type="button">Muat Ulang</button>
+      </div>
+      <div id="historyStatus" class="status">Riwayat dimuat dari simulasi lokal.</div>
+      <div id="reportList" class="report-list"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="nav" aria-label="Navigasi utama">
+  <button id="homeTab" class="active" type="button">⌂ &nbsp; Beranda</button>
+  <button id="historyTab" type="button">▤ &nbsp; Riwayat</button>
+</nav>
+
+<div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <section class="modal">
+    <div class="modal-top"><h2 id="modalTitle">Buat laporan</h2><button id="closeModal" class="close" type="button" aria-label="Tutup">×</button></div>
+    <p id="modalIntro" class="modal-intro">Isi data laporan.</p>
+    <form id="reportForm"><div id="formFields"></div>
+      <div id="countdownMessage" class="countdown" role="status"></div>
+      <div class="modal-actions"><button id="sendButton" class="send" type="submit">Kirim</button><button id="cancelButton" class="cancel-send" type="button">Tutup</button></div>
+    </form>
+  </section>
+</div>
+<div id="securityBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="securityModalTitle">
+  <section class="modal">
+    <div class="modal-top"><h2 id="securityModalTitle">Keamanan dAlarm</h2><button id="closeSecurity" class="close" type="button" aria-label="Tutup">×</button></div>
+    <p id="securityIntro" class="modal-intro">PIN lokal disimpan sebagai hash SHA-256 di aplikasi.</p>
+    <form id="securityForm">
+      <div id="securitySetupFields">
+        <div class="field"><label for="pinLength">Panjang PIN</label><select id="pinLength"><option value="4">4 digit</option><option value="6">6 digit</option></select></div>
+        <div class="field"><label for="newPin">Buat PIN</label><input id="newPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="4" maxlength="6" pattern="(?:[0-9]{4}|[0-9]{6})" placeholder="4 atau 6 angka" required></div>
+        <div class="field"><label for="confirmPin">Ulangi PIN</label><input id="confirmPin" type="password" inputmode="numeric" autocomplete="new-password" minlength="4" maxlength="6" pattern="(?:[0-9]{4}|[0-9]{6})" placeholder="Masukkan PIN yang sama" required></div>
+        <label class="checkline"><input id="enableFingerprint" type="checkbox"><span>Aktifkan Sidik Jari (simulasi perangkat mendukung)</span></label>
+      </div>
+      <div id="securityVerifyFields" hidden>
+        <div id="biometricPromptHint" class="security-hint">Verifikasi diperlukan sebelum laporan darurat dikirim.</div>
+        <button id="simulateFingerprint" class="outline" type="button" style="display:none">Simulasikan Sidik Jari</button>
+        <div class="field" style="margin-top:14px"><label for="verifyPin">PIN 4–6 digit</label><input id="verifyPin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" pattern="(?:[0-9]{4}|[0-9]{6})" placeholder="Masukkan PIN" required></div>
+        <button id="usePinPreview" class="outline" type="button">Gunakan PIN</button>
+      </div>
+      <div id="securityError" class="status" role="status"></div>
+      <div id="securitySetupActions" class="modal-actions"><button class="send" type="submit">Simpan PIN</button><button id="cancelSecurity" class="cancel-send" type="button">Batal</button></div>
+      <div id="securityVerifyActions" class="modal-actions" hidden><button id="verifyPinButton" class="send" type="button">Verifikasi PIN</button><button id="cancelVerify" class="cancel-send" type="button">Batal</button></div>
+    </form>
+  </section>
+</div>
+<div id="alarmOverlay" class="alarm-overlay pencurian" role="dialog" aria-modal="true" aria-labelledby="alarmOverlayTitle">
+  <section class="alarm-screen">
+    <h2 class="alarm-brand">dAlarm</h2>
+    <span id="alarmOverlayBadge" class="alarm-badge">PENCURIAN</span>
+    <div class="alarm-card">
+      <h2 id="alarmOverlayTitle">Laporan Darurat</h2>
+      <div id="alarmOverlayMeta" class="alarm-meta">Warga Demo · Rumah/Blok A-01 · Kejadian: 14:30</div>
+      <div id="alarmOverlayDetail" class="alarm-detail">Tes simulasi alarm.</div>
+    </div>
+    <div id="alarmCountdown" class="alarm-countdown">Auto-Timeout: 45d</div>
+    <button id="toggleAlarmBeep" class="alarm-sound" type="button">🔊 Aktifkan beep simulasi (opsional)</button>
+    <button id="stopAlarmPreview" class="alarm-action" type="button">Matikan Alarm</button>
+    <button id="confirmAlarmPreview" class="alarm-action confirm" type="button">Saya Menuju Lokasi / Konfirmasi Baca</button>
+    <div class="notif-remaining">Alarm dihentikan akan tetap tercatat di status bar simulasi.</div>
+  </section>
+</div>
+<div id="aboutBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+  <section class="modal">
+    <div class="about-brand"><img src="logo_dalarm.png" alt="Logo resmi dAlarm"><div><h2 id="aboutTitle">Tentang dAlarm</h2><div class="muted">Layanan Masyarakat &amp; Alarm Warga RT</div></div></div>
+    <p class="intro">Versi 1.0 · Proyek open-source event-driven yang dirancang hemat baterai, tanpa service 24 jam atau polling.</p>
+    <h2 style="font-size:1.1rem">Tentang Developer</h2>
+    <div class="about-grid">
+      <div class="about-row"><small>Developer</small><strong>Arya Cell (venomcoeg)</strong></div>
+      <div class="about-row"><small>GitHub</small><a href="https://github.com/venomcoeg" target="_blank" rel="noopener noreferrer">github.com/venomcoeg</a></div>
+      <div class="about-row"><small>Lisensi</small><strong>Apache-2.0 License</strong></div>
+      <div class="about-row"><small>Atribusi</small><strong>Powered by dAlarm · venomcoeg</strong></div>
+    </div>
+    <div class="modal-actions"><button id="closeAbout" class="cancel-send" type="button">Tutup</button></div>
+  </section>
+</div>
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+  const categoryNames = { pencurian:'Pencurian', pertolongan:'Pertolongan', waspada:'Waspada', kumpulan:'Kumpulan', info:'Info' };
+  const nowTime = () => new Intl.DateTimeFormat('id-ID', { hour:'2-digit', minute:'2-digit', hour12:false }).format(new Date());
+  const dateTime = () => {
+    const d = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const readReports = () => { try { return JSON.parse(localStorage.getItem('dalarm-stage3-reports') || '[]'); } catch (_) { return []; } };
+  let reports = readReports();
+  let activeCategory = null;
+  let countdown = null;
+  let toastTimeout = null;
+  let securityAfterSuccess = null;
+  let securityFlow = 'settings';
+  let alarmTimeout = null;
+  let alarmBeepTimer = null;
+  let alarmDeadline = 0;
+  let audioContext = null;
+
+  const homePanel = document.querySelector('#homePanel');
+  const historyPanel = document.querySelector('#historyPanel');
+  const modalBackdrop = document.querySelector('#modalBackdrop');
+  const reportForm = document.querySelector('#reportForm');
+  const securityBackdrop = document.querySelector('#securityBackdrop');
+  const securityForm = document.querySelector('#securityForm');
+
+  function showToast(message) {
+    const toast = document.querySelector('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => toast.classList.remove('show'), 2600);
+  }
+
+  function startAlarmSimulation(category) {
+    const overlay = document.querySelector('#alarmOverlay');
+    overlay.className = `alarm-overlay open ${category}`;
+    document.querySelector('#alarmOverlayBadge').textContent = categoryNames[category].toUpperCase();
+    document.querySelector('#alarmOverlayTitle').textContent = category === 'pencurian' || category === 'pertolongan' ? 'Laporan Darurat' : categoryNames[category];
+    document.querySelector('#alarmOverlayMeta').textContent = `Warga Demo · Rumah/Blok A-01 · Kejadian: ${nowTime()} · RT 01`;
+    document.querySelector('#alarmOverlayDetail').textContent = category === 'pencurian'
+      ? 'Tes alarm warga: mohon periksa informasi di sekitar Anda.'
+      : category === 'pertolongan'
+        ? 'Tes alarm: warga membutuhkan bantuan.'
+        : category === 'waspada'
+          ? 'Tes peringatan: waspada di lingkungan sekitar.'
+          : 'Informasi kegiatan warga.';
+    document.querySelector('#toggleAlarmBeep').textContent = '🔊 Aktifkan beep simulasi (opsional)';
+    document.querySelector('#notificationState').hidden = true;
+    overlay.classList.add('open');
+    alarmDeadline = Date.now() + 45_000;
+    const updateCountdown = () => {
+      const seconds = Math.max(0, Math.ceil((alarmDeadline - Date.now()) / 1000));
+      document.querySelector('#alarmCountdown').textContent = `Auto-Timeout: ${seconds}d`;
+      if (seconds === 0) stopAlarmSimulation('Auto-timeout 45 detik selesai; alarm dihentikan.');
+    };
+    updateCountdown();
+    clearInterval(alarmTimeout);
+    alarmTimeout = setInterval(updateCountdown, 1000);
+    if ('vibrate' in navigator) navigator.vibrate([500, 200, 500, 300, 800]);
+  }
+
+  function stopAlarmSimulation(message) {
+    clearInterval(alarmTimeout); alarmTimeout = null;
+    clearInterval(alarmBeepTimer); alarmBeepTimer = null;
+    if (audioContext && audioContext.state !== 'closed') audioContext.close();
+    audioContext = null;
+    if ('vibrate' in navigator) navigator.vibrate(0);
+    document.querySelector('#alarmOverlay').classList.remove('open');
+    document.querySelector('#notificationState').hidden = false;
+    showToast(message);
+  }
+
+  async function playSimulationBeep() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) { showToast('Audio beep tidak didukung browser ini.'); return; }
+    if (!audioContext || audioContext.state === 'closed') audioContext = new AudioContextClass();
+    await audioContext.resume();
+    const beep = () => {
+      if (!audioContext || audioContext.state === 'closed') return;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = 880;
+      gain.gain.setValueAtTime(0.035, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.22);
+      oscillator.connect(gain); gain.connect(audioContext.destination);
+      oscillator.start(); oscillator.stop(audioContext.currentTime + 0.23);
+    };
+    beep();
+    alarmBeepTimer = setInterval(beep, 950);
+    document.querySelector('#toggleAlarmBeep').textContent = '🔊 Beep aktif · matikan alarm untuk berhenti';
+  }
+
+  async function hashPin(pin) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin));
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function closeSecurityModal() {
+    securityBackdrop.classList.remove('open');
+    securityAfterSuccess = null;
+  }
+
+  function openPinSetup(flow = 'settings', afterSuccess = null) {
+    securityFlow = flow;
+    securityAfterSuccess = afterSuccess;
+    document.querySelector('#securityModalTitle').textContent = flow === 'emergency' ? 'Aktifkan PIN Darurat' : 'Keamanan dAlarm';
+    document.querySelector('#securityIntro').textContent = 'PIN 4 atau 6 digit disimpan sebagai hash SHA-256 di perangkat.';
+    document.querySelector('#securitySetupFields').hidden = false;
+    document.querySelector('#securityVerifyFields').hidden = true;
+    document.querySelector('#securitySetupActions').hidden = false;
+    document.querySelector('#securityVerifyActions').hidden = true;
+    document.querySelector('#newPin').value = '';
+    document.querySelector('#confirmPin').value = '';
+    document.querySelector('#enableFingerprint').checked = localStorage.getItem('dalarm-biometric-enabled') === 'true';
+    document.querySelector('#securityError').textContent = '';
+    securityBackdrop.classList.add('open');
+  }
+
+  function openPinVerify(afterSuccess) {
+    securityFlow = 'emergency';
+    securityAfterSuccess = afterSuccess;
+    document.querySelector('#securityModalTitle').textContent = 'Verifikasi Laporan Darurat';
+    document.querySelector('#securityIntro').textContent = 'Verifikasi PIN atau simulasikan sidik jari sebelum melanjutkan.';
+    document.querySelector('#securitySetupFields').hidden = true;
+    document.querySelector('#securityVerifyFields').hidden = false;
+    document.querySelector('#securitySetupActions').hidden = true;
+    document.querySelector('#securityVerifyActions').hidden = false;
+    document.querySelector('#verifyPin').value = '';
+    document.querySelector('#securityError').textContent = '';
+    const biometricEnabled = localStorage.getItem('dalarm-biometric-enabled') === 'true';
+    document.querySelector('#simulateFingerprint').style.display = biometricEnabled ? 'block' : 'none';
+    document.querySelector('#biometricPromptHint').textContent = biometricEnabled
+      ? 'BiometricPrompt aktif pada aplikasi. Tekan tombol simulasi untuk menirukan sidik jari berhasil.'
+      : 'Masukkan PIN untuk mengizinkan pengiriman laporan darurat.';
+    securityBackdrop.classList.add('open');
+  }
+
+  async function completePinVerification(pin) {
+    const stored = localStorage.getItem('dalarm-pin-sha256');
+    if (!stored || await hashPin(pin) !== stored) {
+      document.querySelector('#securityError').textContent = 'PIN tidak cocok. Silakan coba lagi.';
+      document.querySelector('#verifyPin').value = '';
+      return;
+    }
+    const afterSuccess = securityAfterSuccess;
+    closeSecurityModal();
+    showToast('Verifikasi PIN berhasil.');
+    afterSuccess?.();
+  }
+
+  function changeTab(tab) {
+    const isHistory = tab === 'history';
+    homePanel.hidden = isHistory;
+    historyPanel.hidden = !isHistory;
+    document.querySelector('#homeTab').classList.toggle('active', !isHistory);
+    document.querySelector('#historyTab').classList.toggle('active', isHistory);
+    if (isHistory) renderReports();
+  }
+
+  function field(name, label, options = {}) {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+    const labelEl = document.createElement('label');
+    labelEl.textContent = label;
+    labelEl.htmlFor = `field-${name}`;
+    wrap.append(labelEl);
+    let control;
+    if (options.choices) {
+      control = document.createElement('select');
+      options.choices.forEach(choice => {
+        const option = document.createElement('option');
+        option.value = choice; option.textContent = choice; control.append(option);
+      });
+    } else if (options.multiline) {
+      control = document.createElement('textarea');
+    } else {
+      control = document.createElement('input');
+      control.type = options.type || 'text';
+    }
+    control.id = `field-${name}`;
+    control.name = name;
+    control.required = true;
+    if (options.value) control.value = options.value;
+    if (options.placeholder) control.placeholder = options.placeholder;
+    wrap.append(control);
+    return wrap;
+  }
+
+  function openReportForm(category) {
+    activeCategory = category;
+    document.querySelector('#modalTitle').textContent = categoryNames[category];
+    document.querySelector('#modalIntro').textContent = 'Lengkapi informasi. Anda dapat membatalkan pengiriman selama 3 detik.';
+    const fields = document.querySelector('#formFields');
+    fields.replaceChildren();
+    if (category === 'pencurian') {
+      fields.append(field('time','Jam kejadian',{value:nowTime(),placeholder:'HH:mm'}));
+      fields.append(field('type','Jenis kehilangan',{choices:['Motor','Barang','Uang','Lainnya']}));
+      fields.append(field('detail','Catatan singkat',{multiline:true,placeholder:'Contoh: motor hilang di depan rumah'}));
+    } else if (category === 'pertolongan') {
+      fields.append(field('type','Pilihan cepat',{choices:['Medis','Kecelakaan','Kebakaran','Bencana','Lainnya']}));
+      fields.append(field('detail','Keterangan singkat',{multiline:true,placeholder:'Apa yang terjadi dan bantuan yang dibutuhkan?'}));
+    } else if (category === 'waspada') {
+      fields.append(field('detail','Informasi waspada',{multiline:true,placeholder:'Contoh: ada orang mencurigakan di gang X'}));
+    } else if (category === 'kumpulan') {
+      fields.append(field('time','Tanggal & jam',{value:dateTime(),placeholder:'YYYY-MM-DD HH:mm'}));
+      fields.append(field('location','Lokasi',{placeholder:'Contoh: balai warga'}));
+      fields.append(field('agenda','Agenda',{placeholder:'Contoh: kerja bakti'}));
+    } else {
+      fields.append(field('title','Judul singkat',{placeholder:'Contoh: Berita Duka / Kerja Bakti'}));
+      fields.append(field('detail','Isi informasi',{multiline:true,placeholder:'Tulis informasi yang ingin disampaikan'}));
+    }
+    document.querySelector('#sendButton').disabled = false;
+    document.querySelector('#sendButton').textContent = 'Kirim';
+    document.querySelector('#countdownMessage').style.display = 'none';
+    modalBackdrop.classList.add('open');
+    document.querySelector('#field-' + fields.firstElementChild.querySelector('input,select,textarea').name).focus({ preventScroll:true });
+  }
+
+  function closeForm() {
+    if (countdown) { clearInterval(countdown); countdown = null; }
+    modalBackdrop.classList.remove('open');
+  }
+
+  function collectReport() {
+    const data = new FormData(reportForm);
+    const values = Object.fromEntries(data.entries());
+    let title, detail, eventTime = values.time || nowTime();
+    if (activeCategory === 'pencurian') {
+      title = `Pencurian: ${values.type}`;
+      detail = `Jenis kehilangan: ${values.type}\nCatatan: ${values.detail}`;
+    } else if (activeCategory === 'pertolongan') {
+      title = `Pertolongan: ${values.type}`;
+      detail = `Jenis pertolongan: ${values.type}\nKeterangan: ${values.detail}`;
+    } else if (activeCategory === 'waspada') {
+      title = 'Peringatan waspada'; detail = values.detail;
+    } else if (activeCategory === 'kumpulan') {
+      title = 'Kumpulan warga'; detail = `Agenda: ${values.agenda}\nLokasi: ${values.location}`;
+    } else {
+      title = values.title; detail = values.detail;
+    }
+    return { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), category:activeCategory, title, detail, time:eventTime, name:'Warga Demo', house:'A-01', rt:'rt_01', timestamp:Date.now() };
+  }
+
+  function renderReports() {
+    const filter = document.querySelector('#categoryFilter').value;
+    const filtered = reports.filter(report => filter === 'all' || report.category === filter).sort((a,b) => b.timestamp - a.timestamp);
+    const list = document.querySelector('#reportList');
+    list.replaceChildren();
+    document.querySelector('#historyStatus').textContent = `${filtered.length} laporan · diperbarui ${nowTime()} · simulasi lokal`;
+    if (!filtered.length) {
+      const empty = document.createElement('div'); empty.className = 'empty';
+      empty.textContent = reports.length ? 'Tidak ada laporan pada kategori ini.' : 'Belum ada laporan. Kirim laporan dari tab Beranda untuk melihatnya di sini.';
+      list.append(empty); return;
+    }
+    filtered.forEach(report => {
+      const card = document.createElement('article'); card.className = 'report';
+      const badge = document.createElement('span'); badge.className = `badge ${report.category}`; badge.textContent = categoryNames[report.category];
+      const title = document.createElement('h3'); title.textContent = report.title;
+      const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = `${report.name} · ${report.house}  |  Kejadian: ${report.time}  |  ${new Date(report.timestamp).toLocaleString('id-ID')}`;
+      const detail = document.createElement('p'); detail.className = 'detail'; detail.textContent = report.detail;
+      card.append(badge,title,meta,detail); list.append(card);
+    });
+  }
+
+  function beginSendCountdown() {
+    const sendButton = document.querySelector('#sendButton');
+    const message = document.querySelector('#countdownMessage');
+    let seconds = 3;
+    sendButton.textContent = `BATAL (${seconds})`;
+    sendButton.disabled = false;
+    message.style.display = 'block';
+    message.textContent = `Laporan akan dikirim dalam ${seconds} detik. Tekan BATAL untuk membatalkan.`;
+    countdown = setInterval(() => {
+      seconds -= 1;
+      if (seconds <= 0) {
+        clearInterval(countdown); countdown = null;
+        const sentCategory = activeCategory;
+        reports.unshift(collectReport());
+        localStorage.setItem('dalarm-stage3-reports', JSON.stringify(reports));
+        closeForm();
+        renderReports();
+        changeTab('history');
+        showToast(`Laporan ${categoryNames[sentCategory]} berhasil dikirim (simulasi).`);
+        return;
+      }
+      sendButton.textContent = `BATAL (${seconds})`;
+      message.textContent = `Laporan akan dikirim dalam ${seconds} detik. Tekan BATAL untuk membatalkan.`;
+    }, 1000);
+  }
+
+  document.querySelectorAll('.category').forEach(button => button.addEventListener('click', () => openReportForm(button.dataset.category)));
+  document.querySelector('#homeTab').addEventListener('click', () => changeTab('home'));
+  document.querySelector('#historyTab').addEventListener('click', () => changeTab('history'));
+  document.querySelector('#categoryFilter').addEventListener('change', renderReports);
+  document.querySelector('#refresh').addEventListener('click', () => { reports = readReports(); renderReports(); showToast('Riwayat simulasi dimuat ulang.'); });
+  document.querySelector('#logout').addEventListener('click', () => showToast('Sesi preview demo berakhir.'));
+  document.querySelector('#simulateAlarm').addEventListener('click', () => startAlarmSimulation(document.querySelector('#alarmCategoryPick').value));
+  document.querySelector('#stopAlarmPreview').addEventListener('click', () => stopAlarmSimulation('Alarm dimatikan. Notifikasi tetap di status bar simulasi.'));
+  document.querySelector('#confirmAlarmPreview').addEventListener('click', () => {
+    const acknowledgements = JSON.parse(localStorage.getItem('dalarm-alarm-acks') || '[]');
+    acknowledgements.unshift({ rt:'rt_01', category:document.querySelector('#alarmCategoryPick').value, time:Date.now() });
+    localStorage.setItem('dalarm-alarm-acks', JSON.stringify(acknowledgements));
+    stopAlarmSimulation('Konfirmasi baca tersimpan di perangkat (simulasi). Notifikasi tetap di status bar.');
+  });
+  document.querySelector('#toggleAlarmBeep').addEventListener('click', async event => {
+    if (alarmBeepTimer) {
+      clearInterval(alarmBeepTimer); alarmBeepTimer = null;
+      if (audioContext && audioContext.state !== 'closed') await audioContext.close();
+      audioContext = null;
+      event.currentTarget.textContent = '🔊 Aktifkan beep simulasi (opsional)';
+    } else {
+      await playSimulationBeep();
+    }
+  });
+  document.querySelector('#openSecurity').addEventListener('click', () => openPinSetup('settings'));
+  document.querySelector('#openAbout').addEventListener('click', () => document.querySelector('#aboutBackdrop').classList.add('open'));
+  document.querySelector('#closeAbout').addEventListener('click', () => document.querySelector('#aboutBackdrop').classList.remove('open'));
+  document.querySelector('#aboutBackdrop').addEventListener('click', event => {
+    if (event.target === document.querySelector('#aboutBackdrop')) event.currentTarget.classList.remove('open');
+  });
+  document.querySelector('#closeSecurity').addEventListener('click', closeSecurityModal);
+  document.querySelector('#cancelSecurity').addEventListener('click', closeSecurityModal);
+  document.querySelector('#cancelVerify').addEventListener('click', closeSecurityModal);
+  securityBackdrop.addEventListener('click', event => { if (event.target === securityBackdrop) closeSecurityModal(); });
+  document.querySelector('#simulateFingerprint').addEventListener('click', () => {
+    const afterSuccess = securityAfterSuccess;
+    closeSecurityModal();
+    showToast('Simulasi sidik jari berhasil.');
+    afterSuccess?.();
+  });
+  document.querySelector('#usePinPreview').addEventListener('click', () => document.querySelector('#verifyPin').focus());
+  document.querySelector('#verifyPinButton').addEventListener('click', () => {
+    const pin = document.querySelector('#verifyPin').value;
+    if (!/^(?:[0-9]{4}|[0-9]{6})$/.test(pin)) {
+      document.querySelector('#securityError').textContent = 'Masukkan PIN 4 atau 6 digit.';
+      return;
+    }
+    completePinVerification(pin);
+  });
+  securityForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (document.querySelector('#securitySetupFields').hidden) return;
+    const length = Number(document.querySelector('#pinLength').value);
+    const pin = document.querySelector('#newPin').value;
+    const confirmation = document.querySelector('#confirmPin').value;
+    const error = document.querySelector('#securityError');
+    if (pin.length !== length || !/^(?:[0-9]{4}|[0-9]{6})$/.test(pin)) {
+      error.textContent = `PIN harus tepat ${length} digit angka.`;
+      return;
+    }
+    if (pin !== confirmation) {
+      error.textContent = 'Konfirmasi PIN belum sama.';
+      return;
+    }
+    localStorage.setItem('dalarm-pin-sha256', await hashPin(pin));
+    localStorage.setItem('dalarm-biometric-enabled', String(document.querySelector('#enableFingerprint').checked));
+    const flow = securityFlow;
+    const afterSuccess = securityAfterSuccess;
+    closeSecurityModal();
+    showToast('PIN berhasil disimpan sebagai hash SHA-256.');
+    if (flow === 'emergency') afterSuccess?.();
+  });
+  document.querySelector('#closeModal').addEventListener('click', closeForm);
+  document.querySelector('#cancelButton').addEventListener('click', closeForm);
+  modalBackdrop.addEventListener('click', event => { if (event.target === modalBackdrop && !countdown) closeForm(); });
+
+  reportForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (!reportForm.reportValidity()) return;
+    if (countdown) {
+      clearInterval(countdown); countdown = null;
+      document.querySelector('#countdownMessage').style.display = 'none';
+      document.querySelector('#sendButton').textContent = 'Kirim';
+      document.querySelector('#sendButton').disabled = false;
+      showToast('Pengiriman dibatalkan.');
+      return;
+    }
+    const emergency = activeCategory === 'pencurian' || activeCategory === 'pertolongan';
+    if (emergency) {
+      if (localStorage.getItem('dalarm-pin-sha256')) openPinVerify(beginSendCountdown);
+      else openPinSetup('emergency', beginSendCountdown);
+      return;
+    }
+    beginSendCountdown();
+  });
+
+
+  renderReports();
+</script>
+</body>
+</html>

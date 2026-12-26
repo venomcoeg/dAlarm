@@ -1,0 +1,143 @@
+package com.venomcoeg.dalarm.data
+
+import android.content.Context
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
+import com.venomcoeg.dalarm.model.ReportItem
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+class ReportRepository(context: Context) {
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(LOCAL_REPORTS, Context.MODE_PRIVATE)
+
+    fun saveReport(report: ReportItem, callback: (Result<ReportItem>) -> Unit) {
+        val reportWithId = report.copy(
+            id = report.id.ifBlank { UUID.randomUUID().toString() },
+            timestamp = report.timestamp.takeIf { it > 0L } ?: System.currentTimeMillis()
+        )
+
+        if (!isFirebaseReady()) {
+            saveLocal(reportWithId)
+            callback(Result.success(reportWithId))
+            return
+        }
+
+        try {
+            val document = FirebaseFirestore.getInstance()
+                .collection(REPORTS_COLLECTION)
+                .document(reportWithId.id)
+            document.set(reportWithId)
+                .addOnSuccessListener { callback(Result.success(reportWithId)) }
+                .addOnFailureListener { error -> callback(Result.failure(error)) }
+        } catch (error: Exception) {
+            callback(Result.failure(error))
+        }
+    }
+
+    /** Fetches once with Firestore get(); this deliberately does not attach a realtime listener. */
+    fun loadReports(rtId: String, callback: (Result<List<ReportItem>>) -> Unit) {
+        if (!isFirebaseReady()) {
+            callback(Result.success(readLocal(rtId)))
+            return
+        }
+
+        try {
+            FirebaseFirestore.getInstance()
+                .collection(REPORTS_COLLECTION)
+                .whereEqualTo("rtId", rtId)
+                .get()
+                .addOnSuccessListener { snapshot ->
+                    val reports = snapshot.documents.mapNotNull { document ->
+                        val data = document.data ?: return@mapNotNull null
+                        reportFromMap(document.id, data)
+                    }.sortedByDescending { it.timestamp }
+                    callback(Result.success(reports))
+                }
+                .addOnFailureListener { error -> callback(Result.failure(error)) }
+        } catch (error: Exception) {
+            callback(Result.failure(error))
+        }
+    }
+
+    private fun saveLocal(report: ReportItem) {
+        synchronized(LOCAL_LOCK) {
+            val current = readLocal(null).toMutableList()
+            current.removeAll { it.id == report.id }
+            current.add(report)
+            val json = JSONArray()
+            current.forEach { item -> json.put(item.toJson()) }
+            preferences.edit().putString(KEY_REPORTS, json.toString()).apply()
+        }
+    }
+
+    private fun readLocal(rtId: String?): List<ReportItem> {
+        val raw = preferences.getString(KEY_REPORTS, null) ?: return emptyList()
+        return try {
+            val json = JSONArray(raw)
+            buildList {
+                for (index in 0 until json.length()) {
+                    val item = json.optJSONObject(index)?.toReport() ?: continue
+                    if (rtId == null || item.rtId == rtId) add(item)
+                }
+            }.sortedByDescending { it.timestamp }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun ReportItem.toJson() = JSONObject().apply {
+        put("id", id)
+        put("pelaporUid", pelaporUid)
+        put("pelaporNama", pelaporNama)
+        put("nomorRumahBlok", nomorRumahBlok)
+        put("rtId", rtId)
+        put("kategori", kategori)
+        put("judulRingkas", judulRingkas)
+        put("detailIsi", detailIsi)
+        put("waktuKejadian", waktuKejadian)
+        put("timestamp", timestamp)
+    }
+
+    private fun JSONObject.toReport() = ReportItem(
+        id = optString("id"),
+        pelaporUid = optString("pelaporUid"),
+        pelaporNama = optString("pelaporNama"),
+        nomorRumahBlok = optString("nomorRumahBlok"),
+        rtId = optString("rtId", "rt_01"),
+        kategori = optString("kategori", "info"),
+        judulRingkas = optString("judulRingkas"),
+        detailIsi = optString("detailIsi"),
+        waktuKejadian = optString("waktuKejadian"),
+        timestamp = optLong("timestamp")
+    )
+
+    private fun reportFromMap(id: String, data: Map<String, Any>): ReportItem = ReportItem(
+        id = id,
+        pelaporUid = data["pelaporUid"] as? String ?: "",
+        pelaporNama = data["pelaporNama"] as? String ?: "",
+        nomorRumahBlok = data["nomorRumahBlok"] as? String ?: "",
+        rtId = data["rtId"] as? String ?: "rt_01",
+        kategori = data["kategori"] as? String ?: "info",
+        judulRingkas = data["judulRingkas"] as? String ?: "",
+        detailIsi = data["detailIsi"] as? String ?: "",
+        waktuKejadian = data["waktuKejadian"] as? String ?: "",
+        timestamp = (data["timestamp"] as? Number)?.toLong() ?: 0L
+    )
+
+    private fun isFirebaseReady(): Boolean = try {
+        FirebaseApp.getApps(appContext).isNotEmpty().also {
+            if (it) FirebaseFirestore.getInstance()
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    private companion object {
+        const val LOCAL_REPORTS = "dalarm_local_reports"
+        const val KEY_REPORTS = "reports_json"
+        const val REPORTS_COLLECTION = "reports"
+        val LOCAL_LOCK = Any()
+    }
+}
