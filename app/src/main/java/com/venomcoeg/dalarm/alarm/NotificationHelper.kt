@@ -28,11 +28,31 @@ object NotificationHelper {
 
     const val EXTRA_CATEGORY = "alarm_kategori"
     const val EXTRA_REPORTER_NAME = "alarm_pelapor_nama"
+    const val EXTRA_REPORTER_UID = "alarm_pelapor_uid"
     const val EXTRA_HOUSE = "alarm_nomor_rumah_blok"
     const val EXTRA_RT_ID = "alarm_rt_id"
     const val EXTRA_EVENT_TIME = "alarm_waktu_kejadian"
+    const val EXTRA_ACTIVATION_TIME = "alarm_waktu_aktivasi"
     const val EXTRA_DETAIL = "alarm_detail_isi"
     const val EXTRA_TITLE = "alarm_judul_ringkas"
+
+    fun shortReporterId(uid: String): String {
+        val cleaned = uid.trim()
+        return when {
+            cleaned.isEmpty() -> "tidak tersedia"
+            cleaned.length <= 8 -> cleaned
+            else -> "${cleaned.take(8)}…"
+        }
+    }
+
+    fun blockLabel(nomorRumahBlok: String): String {
+        val cleaned = nomorRumahBlok.trim()
+        return when {
+            cleaned.isEmpty() -> "Blok belum diisi"
+            cleaned.startsWith("blok", ignoreCase = true) -> cleaned
+            else -> "Blok $cleaned"
+        }
+    }
 
     private val strongVibrationPattern = longArrayOf(0L, 700L, 250L, 700L, 250L, 1_000L)
     private val lightVibrationPattern = longArrayOf(0L, 250L, 300L, 250L)
@@ -91,6 +111,7 @@ object NotificationHelper {
         context: Context,
         kategori: String,
         pelaporNama: String,
+        pelaporUid: String,
         nomorRumahBlok: String,
         rtId: String,
         waktuKejadian: String,
@@ -103,6 +124,7 @@ object NotificationHelper {
         val isUrgent = normalizedCategory == CATEGORY_THEFT || normalizedCategory == CATEGORY_HELP
         val showFullScreen = isUrgent || normalizedCategory == CATEGORY_WARNING
         val notificationId = (System.currentTimeMillis() and 0x7fffffff).toInt()
+        val activationTime = System.currentTimeMillis()
 
         val alarmIntent = Intent(context, AlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -110,9 +132,11 @@ object NotificationHelper {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_CATEGORY, normalizedCategory)
             putExtra(EXTRA_REPORTER_NAME, pelaporNama)
+            putExtra(EXTRA_REPORTER_UID, pelaporUid)
             putExtra(EXTRA_HOUSE, nomorRumahBlok)
             putExtra(EXTRA_RT_ID, rtId)
             putExtra(EXTRA_EVENT_TIME, waktuKejadian)
+            putExtra(EXTRA_ACTIVATION_TIME, activationTime)
             putExtra(EXTRA_DETAIL, detailIsi)
             putExtra(EXTRA_TITLE, judulRingkas)
         }
@@ -123,21 +147,49 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val reporterName = pelaporNama.trim().ifBlank { "Warga" }
+        val shortId = shortReporterId(pelaporUid)
+        val houseLabel = blockLabel(nomorRumahBlok)
+        val categoryPrefix = when {
+            isUrgent -> "DARURAT: "
+            normalizedCategory == CATEGORY_WARNING -> "WASPADA: "
+            else -> ""
+        }
+        val notificationTitle = buildString {
+            append(categoryPrefix)
+            append(judulRingkas.ifBlank { categoryLabel(normalizedCategory) })
+            append(" — oleh ")
+            append(reporterName)
+            append(" (")
+            append(houseLabel)
+            append(" | ID: ")
+            append(shortId)
+            append(")")
+        }
         val body = buildString {
-            if (pelaporNama.isNotBlank()) append(pelaporNama)
-            if (nomorRumahBlok.isNotBlank()) {
-                if (isNotEmpty()) append(" · ")
-                append(nomorRumahBlok)
+            append("Pelapor: ")
+            append(reporterName)
+            append(" · ")
+            append(houseLabel)
+            if (rtId.isNotBlank()) {
+                append(" · RT ")
+                append(rtId.removePrefix("rt_"))
+            }
+            append(" · ID: ")
+            append(shortId)
+            if (waktuKejadian.isNotBlank()) {
+                append("\nKejadian: ")
+                append(waktuKejadian)
             }
             if (detailIsi.isNotBlank()) {
-                if (isNotEmpty()) append(" — ")
+                append("\n")
                 append(detailIsi)
             }
-        }.ifBlank { "Ada laporan baru dari $rtId." }
+        }
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle(judulRingkas.ifBlank { categoryLabel(normalizedCategory) })
+            .setContentTitle(notificationTitle)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(if (showFullScreen) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_MESSAGE)

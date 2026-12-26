@@ -46,6 +46,15 @@
             android:textSize="16sp" />
 
         <TextView
+            android:id="@+id/reportReporterId"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:fontFamily="monospace"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="13sp" />
+
+        <TextView
             android:id="@+id/reportEventTime"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -49,6 +49,7 @@ class ReportAdapter : RecyclerView.Adapter<ReportAdapter.ReportViewHolder>() {
         private val categoryBadge: TextView = itemView.findViewById(R.id.reportCategory)
         private val title: TextView = itemView.findViewById(R.id.reportTitle)
         private val reporter: TextView = itemView.findViewById(R.id.reportReporter)
+        private val reporterId: TextView = itemView.findViewById(R.id.reportReporterId)
         private val eventTime: TextView = itemView.findViewById(R.id.reportEventTime)
         private val detail: TextView = itemView.findViewById(R.id.reportDetail)
 
@@ -67,7 +68,8 @@ class ReportAdapter : RecyclerView.Adapter<ReportAdapter.ReportViewHolder>() {
                 )
             )
             title.text = report.judulRingkas
-            reporter.text = "${report.pelaporNama} · ${report.nomorRumahBlok}"
+            reporter.text = "${report.pelaporNama.ifBlank { "Warga" }} · ${report.nomorRumahBlok.ifBlank { "-" }}"
+            reporterId.text = "ID Pelapor: ${report.pelaporUid.ifBlank { "tidak tersedia" }}"
             eventTime.text = "Kejadian: ${report.waktuKejadian}  •  ${formatTimestamp(report.timestamp)}"
             detail.text = report.detailIsi
         }

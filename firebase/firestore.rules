@@ -66,8 +66,10 @@ service cloud.firestore {
         && data.id == reportId
         && data.pelaporUid == request.auth.uid
         && data.pelaporNama is string
+        && data.pelaporNama == callerProfile().namaLengkap
         && data.pelaporNama.size() <= 100
         && data.nomorRumahBlok is string
+        && data.nomorRumahBlok == callerProfile().nomorRumahBlok
         && data.nomorRumahBlok.size() <= 40
         && validRtId(data.rtId)
         && data.rtId == callerProfile().rtId

@@ -53,6 +53,7 @@ exports.sendReportAlarmToRt = onDocumentCreated(
     const data = {
       id: asString(event.params.reportId, 128),
       kategori: asString(report.kategori, 40),
+      pelaporUid: asString(report.pelaporUid, 128),
       pelaporNama: asString(report.pelaporNama, 100),
       nomorRumahBlok: asString(report.nomorRumahBlok, 40),
       rtId,

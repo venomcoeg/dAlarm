@@ -10,6 +10,7 @@
     <color name="app_accent_variant">#991B1B</color>
     <color name="app_on_accent">#FFFFFF</color>
     <color name="app_on_error">#FFFFFF</color>
+    <color name="app_link">#0284C7</color>
     <color name="app_control_highlight">#33B91C1C</color>
     <color name="app_status_success">#15803D</color>
     <color name="app_status_error">#B91C1C</color>

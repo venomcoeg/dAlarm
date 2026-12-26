@@ -2,14 +2,13 @@ package com.venomcoeg.dalarm
 
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Typeface
 import android.os.Bundle
 import android.os.CountDownTimer
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -26,6 +25,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -251,9 +251,11 @@ class MainActivity : AppCompatActivity() {
                     Intent(this@MainActivity, AlarmActivity::class.java).apply {
                         putExtra(NotificationHelper.EXTRA_CATEGORY, NotificationHelper.CATEGORY_THEFT)
                         putExtra(NotificationHelper.EXTRA_REPORTER_NAME, "Warga Demo")
+                        putExtra(NotificationHelper.EXTRA_REPORTER_UID, profile.uid)
                         putExtra(NotificationHelper.EXTRA_HOUSE, "A-01")
                         putExtra(NotificationHelper.EXTRA_RT_ID, profile.rtId)
                         putExtra(NotificationHelper.EXTRA_EVENT_TIME, currentTime())
+                        putExtra(NotificationHelper.EXTRA_ACTIVATION_TIME, System.currentTimeMillis())
                         putExtra(NotificationHelper.EXTRA_TITLE, "Tes Simulasi Alarm")
                         putExtra(NotificationHelper.EXTRA_DETAIL, "Ini adalah uji lokal tampilan, suara, getaran, dan auto-timeout alarm dAlarm.")
                     }
@@ -351,78 +353,135 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showReportDialog(category: String) {
+        val surfaceColor = ContextCompat.getColor(this, R.color.app_surface)
+        val outlineColor = ContextCompat.getColor(this, R.color.app_outline)
+        val textPrimary = ContextCompat.getColor(this, R.color.app_text_primary)
+        val textSecondary = ColorStateList.valueOf(
+            ContextCompat.getColor(this, R.color.app_text_secondary)
+        )
+
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), 0)
+            setPadding(dp(24), dp(4), dp(24), dp(16))
         }
         val scrollView = ScrollView(this).apply {
             isFillViewport = true
+            clipToPadding = false
             addView(content)
         }
         val fields = mutableMapOf<String, EditText>()
-        val choices = mutableMapOf<String, Spinner>()
-        val statusText = TextView(this).apply {
-            text = "Setelah menekan Kirim, Anda memiliki 3 detik untuk membatalkan."
-            textSize = 14f
-            setTextColor(ContextCompat.getColor(context, R.color.app_text_secondary))
-            setPadding(0, dp(12), 0, dp(4))
-        }
+        val choices = mutableMapOf<String, MaterialAutoCompleteTextView>()
 
-        fun addTextField(key: String, label: String, hint: String, initial: String = "", multiline: Boolean = false) {
-            val inputLayout = TextInputLayout(this).apply {
-                this.hint = label
+        fun outlinedLayout(label: String): TextInputLayout =
+            TextInputLayout(this@MainActivity).apply {
+                hint = label
                 boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-                boxBackgroundColor = ContextCompat.getColor(context, R.color.app_surface)
-                boxStrokeColor = ContextCompat.getColor(context, R.color.app_outline)
-                setHintTextColor(
-                    ColorStateList.valueOf(ContextCompat.getColor(context, R.color.app_text_secondary))
+                boxBackgroundColor = surfaceColor
+                boxStrokeColor = outlineColor
+                boxStrokeWidth = dp(1)
+                boxStrokeWidthFocused = dp(2)
+                setBoxCornerRadii(
+                    dp(12).toFloat(),
+                    dp(12).toFloat(),
+                    dp(12).toFloat(),
+                    dp(12).toFloat()
                 )
+                setHintTextColor(textSecondary)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
+                ).apply { bottomMargin = dp(12) }
             }
-            val editText = TextInputEditText(this).apply {
-                this.hint = hint
+
+        fun addTextField(
+            key: String,
+            label: String,
+            hint: String,
+            initial: String = "",
+            multiline: Boolean = false
+        ) {
+            val inputLayout = outlinedLayout(label)
+            val editText = TextInputEditText(this@MainActivity).apply {
                 setText(initial)
-                textSize = 17f
-                minHeight = dp(if (multiline) 96 else 56)
-                setTextColor(ContextCompat.getColor(context, R.color.app_text_primary))
-                setHintTextColor(ContextCompat.getColor(context, R.color.app_text_secondary))
+                textSize = 16f
+                minHeight = dp(if (multiline) 104 else 52)
+                setTextColor(textPrimary)
+                setHintTextColor(textSecondary)
                 if (multiline) {
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                    inputType = InputType.TYPE_CLASS_TEXT or
+                        InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                         InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                     minLines = 3
-                    gravity = android.view.Gravity.TOP
+                    maxLines = 6
+                    gravity = android.view.Gravity.TOP or android.view.Gravity.START
                 } else {
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    inputType = InputType.TYPE_CLASS_TEXT or
+                        InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 }
+                contentDescription = hint
             }
-            inputLayout.addView(editText)
+            inputLayout.addView(
+                editText,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
             content.addView(inputLayout)
             fields[key] = editText
         }
 
         fun addChoice(key: String, label: String, options: List<String>) {
-            val labelView = TextView(this).apply {
-                text = label
-                textSize = 15f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(context, R.color.app_text_primary))
-                setPadding(0, dp(4), 0, dp(4))
+            val inputLayout = outlinedLayout(label).apply {
+                endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
             }
-            content.addView(labelView)
-            val spinner = Spinner(this).apply {
-                adapter = ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_spinner_item,
-                    options
-                ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-                minimumHeight = dp(52)
+            val dropdown = MaterialAutoCompleteTextView(this@MainActivity).apply {
+                inputType = InputType.TYPE_NULL
+                textSize = 16f
+                minHeight = dp(52)
+                setTextColor(textPrimary)
+                setHintTextColor(textSecondary)
+                threshold = 0
+                setAdapter(
+                    ArrayAdapter(
+                        this@MainActivity,
+                        android.R.layout.simple_list_item_1,
+                        options
+                    )
+                )
+                setText(options.firstOrNull().orEmpty(), false)
             }
-            content.addView(spinner)
-            choices[key] = spinner
+            dropdown.setOnClickListener { dropdown.showDropDown() }
+            dropdown.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) dropdown.showDropDown()
+            }
+            inputLayout.addView(
+                dropdown,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            content.addView(inputLayout)
+            choices[key] = dropdown
         }
+
+        fun outlinedActionButton(label: String): MaterialButton =
+            MaterialButton(this@MainActivity).apply {
+                text = label
+                isAllCaps = false
+                textSize = 16f
+                minHeight = dp(48)
+                minimumHeight = dp(48)
+                cornerRadius = dp(12)
+                insetTop = 0
+                insetBottom = 0
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                backgroundTintList = ColorStateList.valueOf(surfaceColor)
+                strokeWidth = dp(1)
+                strokeColor = ColorStateList.valueOf(outlineColor)
+                setTextColor(textPrimary)
+            }
 
         val now = currentTime()
         when (category) {
@@ -448,20 +507,58 @@ class MainActivity : AppCompatActivity() {
                 addTextField("detail", "Isi informasi", "Tulis informasi yang ingin disampaikan", multiline = true)
             }
         }
+
+        val statusText = TextView(this@MainActivity).apply {
+            text = "Setelah menekan Kirim, Anda memiliki 3 detik untuk membatalkan."
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.app_text_secondary))
+            setLineSpacing(0f, 1.15f)
+            setPadding(0, dp(2), 0, dp(12))
+        }
         content.addView(statusText)
 
-        val dialog = MaterialAlertDialogBuilder(this)
+        val closeButton = outlinedActionButton("Tutup")
+        val sendButton = MaterialButton(this@MainActivity).apply {
+            text = "Kirim"
+            isAllCaps = false
+            textSize = 16f
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            cornerRadius = dp(12)
+            insetTop = 0
+            insetBottom = 0
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            backgroundTintList = ColorStateList.valueOf(
+                ContextCompat.getColor(this@MainActivity, R.color.app_accent)
+            )
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.app_on_accent))
+        }
+        val actionRow = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        actionRow.addView(
+            closeButton,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10)
+            }
+        )
+        actionRow.addView(
+            sendButton,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        content.addView(actionRow)
+
+        val dialog = MaterialAlertDialogBuilder(this@MainActivity)
             .setTitle(ReportAdapter.label(category))
             .setView(scrollView)
-            .setNegativeButton("Tutup", null)
-            .setPositiveButton("Kirim", null)
             .create()
 
         var countdownTimer: CountDownTimer? = null
         var countdownActive = false
         var securityPending = false
 
-        fun beginCountdown(report: ReportItem, sendButton: Button) {
+        fun beginCountdown(report: ReportItem) {
             countdownActive = true
             sendButton.isEnabled = true
             sendButton.text = "BATAL (3)"
@@ -502,55 +599,54 @@ class MainActivity : AppCompatActivity() {
             }.start()
         }
 
-        dialog.setOnShowListener {
-            val sendButton = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
-            sendButton.setOnClickListener {
-                if (countdownActive) {
-                    countdownTimer?.cancel()
-                    countdownActive = false
-                    sendButton.text = "Kirim"
-                    statusText.text = "Pengiriman dibatalkan. Anda dapat mengubah laporan atau menutup formulir."
-                    return@setOnClickListener
-                }
-                if (securityPending) return@setOnClickListener
-
-                val report = buildReport(category, fields, choices)
-                if (report == null) {
-                    Toast.makeText(this, "Mohon lengkapi bagian yang masih kosong.", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-
-                val needsSecurity = category == ReportAdapter.CATEGORY_THEFT ||
-                    category == ReportAdapter.CATEGORY_HELP
-                if (needsSecurity) {
-                    securityPending = true
-                    sendButton.isEnabled = false
-                    statusText.text = "Verifikasi PIN atau sidik jari sebelum mengirim laporan darurat."
-                    val mode = if (securityManager.isPinSet()) {
-                        SecurityLockActivity.MODE_VERIFY
-                    } else {
-                        SecurityLockActivity.MODE_CREATE
-                    }
-                    launchSecurity(
-                        mode = mode,
-                        purpose = PURPOSE_EMERGENCY_REPORT,
-                        action = {
-                            securityPending = false
-                            if (dialog.isShowing) beginCountdown(report, sendButton)
-                        },
-                        onCancel = {
-                            securityPending = false
-                            if (dialog.isShowing) {
-                                sendButton.isEnabled = true
-                                statusText.text = "Verifikasi dibatalkan. Verifikasi diperlukan untuk laporan darurat."
-                            }
-                        }
-                    )
-                    return@setOnClickListener
-                }
-
-                beginCountdown(report, sendButton)
+        closeButton.setOnClickListener { dialog.dismiss() }
+        sendButton.setOnClickListener {
+            if (countdownActive) {
+                countdownTimer?.cancel()
+                countdownActive = false
+                sendButton.text = "Kirim"
+                statusText.text = "Pengiriman dibatalkan. Anda dapat mengubah laporan atau menutup formulir."
+                return@setOnClickListener
             }
+            if (securityPending) return@setOnClickListener
+
+            val report = buildReport(category, fields, choices)
+            if (report == null) {
+                statusText.text = "Mohon lengkapi bagian yang masih kosong."
+                Toast.makeText(this, "Mohon lengkapi bagian yang masih kosong.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            val needsSecurity = category == ReportAdapter.CATEGORY_THEFT ||
+                category == ReportAdapter.CATEGORY_HELP
+            if (needsSecurity) {
+                securityPending = true
+                sendButton.isEnabled = false
+                statusText.text = "Verifikasi PIN atau sidik jari sebelum mengirim laporan darurat."
+                val mode = if (securityManager.isPinSet()) {
+                    SecurityLockActivity.MODE_VERIFY
+                } else {
+                    SecurityLockActivity.MODE_CREATE
+                }
+                launchSecurity(
+                    mode = mode,
+                    purpose = PURPOSE_EMERGENCY_REPORT,
+                    action = {
+                        securityPending = false
+                        if (dialog.isShowing) beginCountdown(report)
+                    },
+                    onCancel = {
+                        securityPending = false
+                        if (dialog.isShowing) {
+                            sendButton.isEnabled = true
+                            statusText.text = "Verifikasi dibatalkan. Verifikasi diperlukan untuk laporan darurat."
+                        }
+                    }
+                )
+                return@setOnClickListener
+            }
+
+            beginCountdown(report)
         }
         dialog.setOnDismissListener {
             countdownTimer?.cancel()
@@ -560,15 +656,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun buildReport(
         category: String,
         fields: Map<String, EditText>,
-        choices: Map<String, Spinner>
+        choices: Map<String, MaterialAutoCompleteTextView>
     ): ReportItem? {
         fun value(key: String) = fields[key]?.text?.toString()?.trim().orEmpty()
-        fun choice(key: String) = choices[key]?.selectedItem?.toString().orEmpty()
+        fun choice(key: String) = choices[key]?.text?.toString()?.trim().orEmpty()
 
         val eventTime: String
         val title: String

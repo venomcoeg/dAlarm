@@ -22,6 +22,8 @@ import com.google.android.material.button.MaterialButton
 import com.venomcoeg.dalarm.alarm.NotificationHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /** Full-screen alert surface. Deliberately does not run the PIN/biometric gate. */
@@ -116,17 +118,28 @@ class AlarmActivity : AppCompatActivity() {
         }
 
         val reporter = source.getStringExtra(NotificationHelper.EXTRA_REPORTER_NAME).orEmpty()
+        val reporterUid = source.getStringExtra(NotificationHelper.EXTRA_REPORTER_UID).orEmpty()
         val house = source.getStringExtra(NotificationHelper.EXTRA_HOUSE).orEmpty()
         val rtId = source.getStringExtra(NotificationHelper.EXTRA_RT_ID).orEmpty()
         val eventTime = source.getStringExtra(NotificationHelper.EXTRA_EVENT_TIME).orEmpty()
         val title = source.getStringExtra(NotificationHelper.EXTRA_TITLE).orEmpty()
         val detail = source.getStringExtra(NotificationHelper.EXTRA_DETAIL).orEmpty()
+        val activationTime = source.getLongExtra(NotificationHelper.EXTRA_ACTIVATION_TIME, 0L)
+            .takeIf { it > 0L } ?: System.currentTimeMillis()
 
         findViewById<TextView>(R.id.alarmTitle).text = title.ifBlank { label }
-        findViewById<TextView>(R.id.alarmReporter).text = buildString {
-            append(reporter.ifBlank { "Warga" })
-            if (house.isNotBlank()) append(" · Rumah/Blok $house")
+        findViewById<TextView>(R.id.alarmReporter).text = reporter.ifBlank { "Warga" }
+        findViewById<TextView>(R.id.alarmReporterHouse).text = buildString {
+            append(NotificationHelper.blockLabel(house))
+            if (rtId.isNotBlank()) {
+                append(" · RT ")
+                append(rtId.removePrefix("rt_"))
+            }
         }
+        findViewById<TextView>(R.id.alarmReporterId).text =
+            "ID: ${NotificationHelper.shortReporterId(reporterUid)}"
+        findViewById<TextView>(R.id.alarmActivationTime).text =
+            "Aktivasi: ${formatActivationTime(activationTime)}"
         findViewById<TextView>(R.id.alarmEventTime).text = buildString {
             append("Kejadian: ")
             append(eventTime.ifBlank { "waktu tidak dicantumkan" })
@@ -134,6 +147,9 @@ class AlarmActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.alarmDetail).text = detail.ifBlank { "Periksa informasi dari warga sekitar." }
     }
+
+    private fun formatActivationTime(timestamp: Long): String =
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
 
     private fun categoryAppearance(category: String): CategoryAppearance = when (category) {
         NotificationHelper.CATEGORY_THEFT -> CategoryAppearance(

@@ -31,6 +31,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 context = this,
                 kategori = category,
                 pelaporNama = data["pelaporNama"].orEmpty(),
+                pelaporUid = data["pelaporUid"].orEmpty(),
                 nomorRumahBlok = data["nomorRumahBlok"].orEmpty(),
                 rtId = data["rtId"].orEmpty(),
                 waktuKejadian = data["waktuKejadian"].orEmpty(),
