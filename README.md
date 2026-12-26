@@ -1,13 +1,37 @@
 # dAlarm
 
-**dAlarm** adalah aplikasi Android native Kotlin untuk layanan masyarakat dan alarm warga RT. Proyek open-source ini membantu warga berbagi laporan lingkungan dan menerima peringatan darurat dengan arsitektur event-driven yang hemat baterai.
+## dAlarm v1.0 — Aplikasi Peringatan Darurat & Kepedulian Sosial Bermasyarakat
 
-> **Privasi & baterai:** dAlarm tidak menjalankan background service/foreground service 24 jam, tidak melakukan polling, dan tidak memasang Firestore realtime listener. Saat aplikasi idle, pesan alarm mengandalkan FCM data-only berprioritas tinggi dari Google Play Services.
+**dAlarm** adalah aplikasi peringatan darurat lingkungan RT/warga yang dirancang dengan **keamanan berlapis sebelum aktivasi** agar data warga tetap terlindungi dan respon pertolongan berjalan cepat.
 
-## Fitur
+### Nilai Sosial & Darurat Bermasyarakat
+* **Fitur Minta Pertolongan (Alarm Darurat):** Dalam kondisi darurat, warga dapat mengirim sinyal bantuan dengan cepat sehingga **siapa pun yang sudah terdaftar di aplikasi dAlarm dapat langsung melihat notifikasi dan menuju ke lokasi** yang membutuhkan pertolongan.
+* **Respon Cepat Tanpa Terhalang Kunci:** Layar alarm darurat (`AlarmActivity`) tetap dapat langsung aktif dan berbunyi saat dibutuhkan tanpa terhalang kunci aplikasi.
 
-- Login dan registrasi warga melalui Firebase Authentication, dengan mode demo lokal untuk uji awal.
-- Profil warga dan laporan per-RT di Cloud Firestore, dengan fallback demo lokal.
+### Keamanan Berlapis Sebelum Aktivasi
+1. **Anti-Clone (`SecurityGuard`):** Memverifikasi keaslian tanda tangan APK (fail-closed) dan mencegah aplikasi dijalankan dari ruang clone/dual-app.
+2. **Validasi Identitas & Auto-Deteksi Wilayah (NIK):** Mempermudah pencocokan wilayah domisili warga secara otomatis.
+3. **Verifikasi Wajah Ketat (CameraX + ML Kit Offline):** Pendaftaran wajib menggunakan kamera depan *live* berbingkai oval tanpa akses galeri. Sistem offline otomatis menolak foto jika wajah tertutup atau terdeteksi atribut seperti topi, kacamata, masker, cadar, maupun rokok.
+4. **Token Per-Perangkat (`RegistrationTokenGuard` + `dAlarm Master`):** Setiap pendaftaran wajib disetujui Admin/Ketua RT menggunakan token yang terkunci ke ID perangkat masing-masing HP serta dibatasi kuota warga.
+5. **Kunci Aplikasi Wajib (`AppLockManager`):** Setelah registrasi selesai, pengguna wajib mengaktifkan **PIN (hash SHA-256)** atau **Biometrik (Sidik Jari)** sebelum masuk ke beranda.
+
+### Pembaruan Utama v1.0
+* Penghapusan total fitur & tombol mode demo dari layar masuk agar tampilan bersih dan tanpa celah *bypass*.
+* Pengamanan aturan **ProGuard/R8** untuk Firebase, CameraX, ML Kit offline, serta komponen keamanan inti.
+* Konfigurasi **keystore release tetap** agar seluruh pembaruan versi berikutnya dapat langsung di-install timpa tanpa uninstall.
+
+---
+
+## Privasi & baterai
+
+dAlarm tidak menjalankan background service/foreground service 24 jam, tidak melakukan polling, dan tidak memasang Firestore realtime listener. Saat aplikasi idle, pesan alarm mengandalkan FCM data-only berprioritas tinggi dari Google Play Services.
+
+**Catatan pengiriman:** FCM priority high membantu, tetapi tidak menjamin waktu pengiriman. Izin notifikasi/full-screen intent, koneksi, kebijakan sistem operasi, dan pengaturan produsen HP tetap berpengaruh.
+
+## Fitur utama
+
+- Login dan registrasi warga melalui Firebase Authentication tanpa mode demo atau jalur pintas tanpa autentikasi.
+- Profil warga dan laporan per-RT di Cloud Firestore.
 - Lima kategori laporan: Pencurian, Pertolongan, Waspada, Kumpulan, dan Info.
 - Riwayat laporan diambil satu kali dengan Firestore `get()` saat halaman dibuka atau warga meminta muat ulang.
 - Verifikasi PIN lokal 4/6 digit menggunakan hash SHA-256 dan opsi AndroidX `BiometricPrompt`.
@@ -16,8 +40,6 @@
 - Onboarding izin notifikasi, layar terkunci, optimasi baterai, dan panduan Autostart sesuai merek HP.
 - Halaman **Tentang Developer** read-only menampilkan kredit resmi dan tautan profil GitHub `venomcoeg`.
 - Cloud Function v2 mengirim laporan baru ke topic FCM RT. Firestore Rules membatasi akses berdasarkan akun dan `rtId`.
-
-**Catatan pengiriman:** FCM priority high membantu, tetapi tidak menjamin waktu pengiriman. Izin notifikasi/full-screen intent, koneksi, kebijakan sistem operasi, dan pengaturan produsen HP tetap berpengaruh.
 
 ## Cuplikan proyek
 
@@ -53,7 +75,7 @@ Logo resmi dAlarm tersedia di `app/src/main/res/drawable/logo_dalarm.png` dan su
 
 ## Build APK
 
-### Lokal
+### Lokal — Debug
 
 Gunakan JDK 17 dan Android SDK 35:
 
@@ -66,6 +88,29 @@ APK debug dibuat di:
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
+
+### Lokal — Release Bertanda Tangan
+
+Build release menggunakan `signingConfigs.release` yang membaca file `keystore.properties` di root proyek. File tersebut, `*.jks`, dan `*.keystore` tidak dilacak Git.
+
+```properties
+storeFile=/path/ke/keystore-release.jks
+storePassword=<PASSWORD_KEYSTORE>
+keyAlias=<ALIAS>
+keyPassword=<PASSWORD_KEY>
+```
+
+```bash
+./gradlew assembleRelease
+```
+
+APK release dibuat di:
+
+```text
+app/build/outputs/apk/release/app-release.apk
+```
+
+Fingerprint SHA-256 sertifikat release di-whitelist di `SecurityGuard` agar build release lolos pemeriksaan integritas. Jangan membagikan file keystore maupun password-nya.
 
 ### GitHub Actions
 
