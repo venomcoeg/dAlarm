@@ -176,13 +176,13 @@
             android:paddingBottom="12dp"
             android:maxLines="2"
             android:ellipsize="none"
-            android:backgroundTint="#33000000"
             android:text="Matikan Alarm"
-            android:textColor="@android:color/white"
+            android:textColor="#FFFFFF"
             android:textSize="19sp"
             android:textStyle="bold"
+            app:backgroundTint="#7F1D1D"
             app:cornerRadius="14dp"
-            app:strokeColor="@android:color/white"
+            app:strokeColor="#FFFFFF"
             app:strokeWidth="2dp" />
 
         <com.google.android.material.button.MaterialButton
@@ -195,11 +195,17 @@
             android:paddingBottom="12dp"
             android:maxLines="3"
             android:ellipsize="none"
-            android:backgroundTint="@android:color/white"
             android:text="Saya Menuju Lokasi / Konfirmasi Baca"
-            android:textColor="#111827"
+            android:textColor="#FFFFFF"
             android:textSize="18sp"
             android:textStyle="bold"
-            app:cornerRadius="14dp" />
+            app:backgroundTint="#1D4ED8"
+            app:cornerRadius="14dp"
+            app:icon="@drawable/ic_arrow_up"
+            app:iconGravity="textStart"
+            app:iconPadding="10dp"
+            app:iconTint="#FFFFFF"
+            app:strokeColor="#60A5FA"
+            app:strokeWidth="1.5dp" />
     </LinearLayout>
 </ScrollView>
