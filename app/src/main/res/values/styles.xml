@@ -1,14 +1,24 @@
 <resources>
-    <style name="Theme.DAlarm" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.DAlarm" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/app_accent</item>
         <item name="colorPrimaryVariant">@color/app_accent_variant</item>
         <item name="colorOnPrimary">@color/app_on_accent</item>
         <item name="colorSecondary">@color/category_group</item>
         <item name="colorOnSecondary">@color/app_on_accent</item>
+        <item name="colorOnBackground">@color/app_text_primary</item>
         <item name="colorSurface">@color/app_surface</item>
+        <item name="colorSurfaceVariant">@color/app_surface_alt</item>
+        <item name="colorSurfaceContainerLowest">@color/app_surface</item>
+        <item name="colorSurfaceContainerLow">@color/app_surface</item>
+        <item name="colorSurfaceContainer">@color/app_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/app_surface</item>
+        <item name="colorSurfaceContainerHighest">@color/app_surface_alt</item>
         <item name="colorOnSurface">@color/app_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/app_text_secondary</item>
         <item name="colorOutline">@color/app_outline</item>
+        <item name="colorOutlineVariant">@color/app_outline</item>
         <item name="colorError">@color/app_status_error</item>
+        <item name="colorOnError">@color/app_on_error</item>
         <item name="colorControlActivated">@color/app_accent</item>
         <item name="colorControlNormal">@color/app_text_secondary</item>
         <item name="colorControlHighlight">@color/app_control_highlight</item>
