@@ -11,6 +11,7 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.OnboardingStatus
+import com.venomcoeg.dalarm.util.PoweredByFooter
 
 class RegisterActivity : AppCompatActivity() {
     private lateinit var authRepository: AuthRepository
@@ -23,6 +24,7 @@ class RegisterActivity : AppCompatActivity() {
 
         findViewById<MaterialButton>(R.id.registerButton).setOnClickListener { register() }
         findViewById<android.widget.TextView>(R.id.backToLoginLink).setOnClickListener { finish() }
+        PoweredByFooter.bind(findViewById(R.id.footerLink))
     }
 
     private fun setupDropdowns() {

@@ -1,9 +1,6 @@
 package com.venomcoeg.dalarm
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.Paint
-import android.net.Uri
 import android.os.Bundle
 import android.widget.TextView
 import android.widget.Toast
@@ -12,6 +9,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.OnboardingStatus
+import com.venomcoeg.dalarm.util.PoweredByFooter
 
 class LoginActivity : AppCompatActivity() {
     private lateinit var authRepository: AuthRepository
@@ -34,27 +32,7 @@ class LoginActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.registerLink).setOnClickListener {
             startActivity(Intent(this, RegisterActivity::class.java))
         }
-        findViewById<TextView>(R.id.footerLink).apply {
-            paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-            setOnClickListener { openReleasesPage() }
-        }
-    }
-
-    private fun openReleasesPage() {
-        try {
-            startActivity(
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://github.com/venomcoeg/dAlarm/releases")
-                )
-            )
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(
-                this,
-                "Tidak ada aplikasi browser untuk membuka halaman rilis dAlarm.",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        PoweredByFooter.bind(findViewById(R.id.footerLink))
     }
 
     private fun login() {

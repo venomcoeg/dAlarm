@@ -147,9 +147,8 @@
             android:paddingTop="12dp"
             android:paddingEnd="16dp"
             android:paddingBottom="12dp"
-            android:text="DadungKawuk"
-            android:textColor="@color/app_link"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:text="Powered By DadungKawuk"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp" />
     </LinearLayout>
 </ScrollView>

@@ -38,6 +38,7 @@ import com.venomcoeg.dalarm.data.SecurityManager
 import com.venomcoeg.dalarm.data.ThemeManager
 import com.venomcoeg.dalarm.model.ReportItem
 import com.venomcoeg.dalarm.model.UserProfile
+import com.venomcoeg.dalarm.util.PoweredByFooter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -124,6 +125,7 @@ class MainActivity : AppCompatActivity() {
         if (mainContentInitialized) return
         mainContentInitialized = true
         setContentView(R.layout.activity_main)
+        PoweredByFooter.bind(findViewById(R.id.footerLink))
         setupHeader()
         setupHomeActions()
         setupHistory()

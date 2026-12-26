@@ -215,5 +215,25 @@
             android:text="Kembali ke Masuk"
             android:textColor="?attr/colorPrimary"
             android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/footerLink"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="6dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="Buka halaman rilis dAlarm di GitHub"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="48dp"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp"
+            android:text="Powered By DadungKawuk"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="14sp" />
     </LinearLayout>
 </ScrollView>
