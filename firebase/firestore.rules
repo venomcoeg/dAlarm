@@ -18,6 +18,10 @@ service cloud.firestore {
       return value is string && value.matches('^[0-9a-f]{64}$');
     }
 
+    function validDeviceIdShort(value) {
+      return value is string && value.matches('^[a-z0-9]{16}$');
+    }
+
     function profilePath(uid) {
       return /databases/$(database)/documents/users/$(uid);
     }
@@ -40,12 +44,12 @@ service cloud.firestore {
       return data.keys().hasAll([
           'uid', 'namaLengkap', 'nomorRumahBlok', 'nomorWa', 'rtId', 'role', 'createdAt',
           'nik', 'provinsi', 'kabupaten', 'kecamatan', 'kelurahan', 'alamatKtp',
-          'deviceIdHash', 'nikHash'
+          'deviceIdHash', 'deviceIdShort', 'tokenVerified', 'nikHash'
         ])
         && data.keys().hasOnly([
           'uid', 'namaLengkap', 'nomorRumahBlok', 'nomorWa', 'rtId', 'role', 'createdAt',
           'nik', 'provinsi', 'kabupaten', 'kecamatan', 'kelurahan', 'alamatKtp',
-          'deviceIdHash', 'nikHash'
+          'deviceIdHash', 'deviceIdShort', 'tokenVerified', 'nikHash'
         ])
         && data.uid == uid
         && data.namaLengkap is string
@@ -75,6 +79,9 @@ service cloud.firestore {
         && data.alamatKtp.size() > 0
         && data.alamatKtp.size() <= 500
         && validSha256(data.deviceIdHash)
+        && validDeviceIdShort(data.deviceIdShort)
+        && data.tokenVerified is bool
+        && data.tokenVerified == true
         && validSha256(data.nikHash);
     }
 
@@ -141,7 +148,9 @@ service cloud.firestore {
         && request.resource.data.role == resource.data.role
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.nik == resource.data.nik
-        && request.resource.data.nikHash == resource.data.nikHash;
+        && request.resource.data.nikHash == resource.data.nikHash
+        && request.resource.data.deviceIdShort == resource.data.deviceIdShort
+        && request.resource.data.tokenVerified == resource.data.tokenVerified;
 
       allow delete: if false;
     }
@@ -161,6 +170,13 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if false;
+    }
+
+    match /config/rt_master {
+      // Public read so a not-yet-registered device can address its token request
+      // to the active RT admin. The document is only writable from the Console/Admin SDK.
+      allow read: if true;
+      allow write: if false;
     }
 
     match /reports/{reportId} {

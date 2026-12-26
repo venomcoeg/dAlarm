@@ -1,22 +1,46 @@
 package com.venomcoeg.dalarm
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.widget.doAfterTextChanged
+import com.google.android.gms.tasks.Tasks
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
 import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.OnboardingStatus
+import com.venomcoeg.dalarm.util.AppLockManager
 import com.venomcoeg.dalarm.util.PoweredByFooter
+import com.venomcoeg.dalarm.util.RegistrationTokenGuard
 import com.venomcoeg.dalarm.util.ScrollPickerBottomSheet
 import com.venomcoeg.dalarm.util.SecurityGuard
 import com.venomcoeg.dalarm.util.WilayahHelper
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class RegisterActivity : AppCompatActivity() {
     private lateinit var authRepository: AuthRepository
@@ -25,6 +49,40 @@ class RegisterActivity : AppCompatActivity() {
     private lateinit var kabupatenInput: TextInputEditText
     private lateinit var kecamatanInput: TextInputEditText
     private lateinit var kelurahanInput: TextInputEditText
+    private lateinit var tokenInputLayout: TextInputLayout
+    private lateinit var tokenInput: TextInputEditText
+    private lateinit var adminWaPrefs: SharedPreferences
+    private lateinit var deviceIdShort: String
+    private lateinit var photoPreview: ImageView
+    private lateinit var photoPlaceholder: TextView
+
+    private var cachedAdminWa = ""
+    private var formattingToken = false
+    private var currentPhotoFile: File? = null
+    private var currentPhotoUri: Uri? = null
+    private var currentPhotoMirrored = true
+    private var activationDialog: AlertDialog? = null
+    private var activationPinDialog: AlertDialog? = null
+
+    private val selfieCameraLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        handleCameraResult(result.resultCode, result.data)
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCamera()
+        } else {
+            Toast.makeText(
+                this,
+                "Izin kamera diperlukan untuk mengambil foto verifikasi.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
 
     private var provinces: List<WilayahHelper.Region> = emptyList()
     private var regencies: List<WilayahHelper.Region> = emptyList()
@@ -59,16 +117,25 @@ class RegisterActivity : AppCompatActivity() {
         val alamatKtp: String
     )
 
+    private data class FormError(val message: String, val viewId: Int)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!SecurityGuard.verifyAppIntegrity(this)) return
         authRepository = AuthRepository(this)
         setContentView(R.layout.activity_register)
+        deviceIdShort = RegistrationTokenGuard.shortDeviceId(SecurityGuard.getDeviceIdHash(this))
+        adminWaPrefs = getSharedPreferences(ADMIN_CONFIG_PREFS, Context.MODE_PRIVATE)
+        cachedAdminWa = readCachedAdminWa()
         bindRegionFields()
+        setupPhotoSection()
+        restorePhotoState(savedInstanceState)
+        setupTokenSection()
         setupDropdowns()
+        refreshAdminWaCache()
 
         findViewById<MaterialButton>(R.id.registerButton).setOnClickListener { register() }
-        findViewById<android.widget.TextView>(R.id.backToLoginLink).setOnClickListener { finish() }
+        findViewById<MaterialButton>(R.id.backToLoginLink).setOnClickListener { finish() }
         PoweredByFooter.bind(findViewById(R.id.footerLink))
     }
 
@@ -101,6 +168,373 @@ class RegisterActivity : AppCompatActivity() {
             ArrayAdapter(this, android.R.layout.simple_list_item_1, listOf("warga", "pengurus_rt"))
         )
         roleInput.setText("warga", false)
+    }
+
+    // -------------------------------------------------------------------------
+    // Foto verifikasi (kamera langsung, tanpa galeri)
+    // -------------------------------------------------------------------------
+
+    private fun setupPhotoSection() {
+        photoPreview = findViewById(R.id.photoPreview)
+        photoPlaceholder = findViewById(R.id.photoPlaceholder)
+        findViewById<MaterialButton>(R.id.takePhotoButton).setOnClickListener {
+            onTakePhotoClicked()
+        }
+    }
+
+    private fun restorePhotoState(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null) {
+            showPhotoPlaceholder()
+            return
+        }
+        currentPhotoMirrored = savedInstanceState.getBoolean(KEY_CURRENT_PHOTO_MIRRORED, true)
+        val currentPath = savedInstanceState.getString(KEY_CURRENT_PHOTO_PATH)
+        val current = currentPath?.takeIf { it.isNotBlank() }?.let(::File)
+        if (current != null && current.exists() && current.length() > 0L) {
+            val uri = photoUriFor(current)
+            if (uri != null) {
+                currentPhotoFile = current
+                currentPhotoUri = uri
+                showPhotoPreview(uri)
+                return
+            }
+        }
+        showPhotoPlaceholder()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_CURRENT_PHOTO_PATH, currentPhotoFile?.absolutePath)
+        outState.putBoolean(KEY_CURRENT_PHOTO_MIRRORED, currentPhotoMirrored)
+    }
+
+    override fun onDestroy() {
+        activationPinDialog?.takeIf { it.isShowing }?.dismiss()
+        activationDialog?.takeIf { it.isShowing }?.dismiss()
+        activationPinDialog = null
+        activationDialog = null
+        super.onDestroy()
+    }
+
+    private fun onTakePhotoClicked() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchCamera()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchCamera() {
+        try {
+            val dir = File(cacheDir, CAMERA_CACHE_DIR).apply { mkdirs() }
+            // Retake: remove the previous cached photo (and any orphaned captures) before opening the camera.
+            currentPhotoFile?.delete()
+            dir.listFiles()?.forEach { it.delete() }
+            currentPhotoFile = null
+            currentPhotoUri = null
+            showPhotoPlaceholder()
+
+            selfieCameraLauncher.launch(Intent(this, SelfieCameraActivity::class.java))
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "Kamera tidak dapat dibuka di perangkat ini.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun handleCameraResult(resultCode: Int, data: Intent?) {
+        val uri = data
+            ?.takeIf { resultCode == RESULT_OK }
+            ?.getStringExtra(SelfieCameraActivity.EXTRA_PHOTO_URI)
+            ?.takeIf { it.isNotBlank() }
+            ?.let(Uri::parse)
+        val file = uri?.let(::resolveCameraFile)
+        if (resultCode == RESULT_OK && uri != null && file != null &&
+            file.exists() && file.length() > 0L
+        ) {
+            currentPhotoFile = file
+            currentPhotoUri = uri
+            currentPhotoMirrored = data.getBooleanExtra(
+                SelfieCameraActivity.EXTRA_FRONT_CAMERA,
+                true
+            )
+            showPhotoPreview(uri)
+            Toast.makeText(this, "Foto verifikasi berhasil diambil.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        currentPhotoFile = null
+        currentPhotoUri = null
+        currentPhotoMirrored = true
+        showPhotoPlaceholder()
+        if (resultCode != RESULT_OK) {
+            Toast.makeText(
+                this,
+                "Pengambilan foto dibatalkan. Foto kamera tetap wajib diambil.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            Toast.makeText(this, "Foto gagal diambil. Silakan coba lagi.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun resolveCameraFile(uri: Uri): File? {
+        if (uri.authority != fileProviderAuthority()) return null
+        val name = uri.lastPathSegment ?: return null
+        if (name.isBlank() || name.contains('/') || name.contains("..")) return null
+        return File(File(cacheDir, CAMERA_CACHE_DIR), name)
+    }
+
+    private fun showPhotoPreview(uri: Uri) {
+        photoPreview.setImageURI(null)
+        photoPreview.setImageURI(uri)
+        // CameraX saves the front-camera JPEG unmirrored; mirror only the on-screen preview.
+        photoPreview.scaleX = if (currentPhotoMirrored) -1f else 1f
+        photoPreview.visibility = View.VISIBLE
+        photoPlaceholder.visibility = View.GONE
+    }
+
+    private fun showPhotoPlaceholder() {
+        photoPreview.setImageURI(null)
+        photoPreview.scaleX = 1f
+        photoPreview.visibility = View.GONE
+        photoPlaceholder.visibility = View.VISIBLE
+    }
+
+    private fun photoUriFor(file: File): Uri? = runCatching {
+        FileProvider.getUriForFile(this, fileProviderAuthority(), file)
+    }.getOrNull()
+
+    private fun fileProviderAuthority(): String = "$packageName.fileprovider"
+
+    private fun hasValidPhoto(): Boolean {
+        val file = currentPhotoFile
+        return currentPhotoUri != null && file != null && file.exists() && file.length() > 0L
+    }
+
+    // -------------------------------------------------------------------------
+    // Token registrasi (device-bound) + kirim pengajuan ke Admin
+    // -------------------------------------------------------------------------
+
+    private fun setupTokenSection() {
+        findViewById<TextView>(R.id.deviceIdShortValue).text = deviceIdShort
+        findViewById<MaterialButton>(R.id.copyDeviceIdButton).setOnClickListener {
+            copyDeviceId()
+        }
+        tokenInputLayout = findViewById(R.id.tokenInputLayout)
+        tokenInput = findViewById(R.id.tokenInput)
+        tokenInput.doAfterTextChanged { editable ->
+            if (formattingToken) return@doAfterTextChanged
+            val raw = editable?.toString().orEmpty()
+            val formatted = formatTokenInput(raw)
+            if (formatted != raw) {
+                formattingToken = true
+                tokenInput.setText(formatted)
+                tokenInput.setSelection(formatted.length)
+                formattingToken = false
+            }
+            tokenInputLayout.error = null
+        }
+        findViewById<MaterialButton>(R.id.sendToAdminButton).setOnClickListener {
+            sendTokenRequestToAdmin()
+        }
+    }
+
+    private fun formatTokenInput(raw: String): String {
+        val hex = raw.uppercase(Locale.ROOT)
+            .filter { it in '0'..'9' || it in 'A'..'F' }
+            .take(8)
+        return if (hex.length > 4) "${hex.take(4)}-${hex.drop(4)}" else hex
+    }
+
+    private fun currentTokenInput(): String = formatTokenInput(input(R.id.tokenInput))
+
+    private fun copyDeviceId() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (clipboard == null) {
+            Toast.makeText(this, "Clipboard tidak tersedia.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("ID Perangkat dAlarm", deviceIdShort))
+        Toast.makeText(this, "ID Perangkat disalin.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun sendTokenRequestToAdmin() {
+        val form = collectForm(input(R.id.nikInput).trim())
+        val error = validateTokenRequest(form)
+        if (error != null) {
+            Toast.makeText(this, error.message, Toast.LENGTH_LONG).show()
+            findViewById<View>(error.viewId)?.requestFocus()
+            return
+        }
+
+        val photoUri = currentPhotoUri
+        if (photoUri == null || !hasValidPhoto()) {
+            Toast.makeText(
+                this,
+                "Ambil foto verifikasi langsung dari kamera terlebih dahulu.",
+                Toast.LENGTH_LONG
+            ).show()
+            findViewById<View>(R.id.takePhotoButton).requestFocus()
+            return
+        }
+
+        val message = buildTokenRequestMessage(form)
+        resolveAdminWa { adminWa ->
+            sendWhatsAppWithPhoto(photoUri, adminWa, message)
+        }
+    }
+
+    private fun validateTokenRequest(form: RegistrationForm): FormError? {
+        if (!NIK_PATTERN.matches(form.nik)) {
+            return FormError("NIK wajib tepat 16 digit angka.", R.id.nikInput)
+        }
+        if (form.provinsi.isBlank()) {
+            return FormError("Provinsi wajib diisi.", R.id.provinsiInput)
+        }
+        if (form.kabupaten.isBlank()) {
+            return FormError("Kabupaten/Kota wajib diisi.", R.id.kabupatenInput)
+        }
+        if (form.kecamatan.isBlank()) {
+            return FormError("Kecamatan wajib diisi.", R.id.kecamatanInput)
+        }
+        if (form.kelurahan.isBlank()) {
+            return FormError("Kelurahan/Desa wajib diisi.", R.id.kelurahanInput)
+        }
+        if (form.alamatKtp.isBlank()) {
+            return FormError("Alamat sesuai KTP wajib diisi.", R.id.alamatKtpInput)
+        }
+        if (form.name.isBlank()) {
+            return FormError("Nama Lengkap wajib diisi.", R.id.nameInput)
+        }
+        if (!hasValidPhoto()) {
+            return FormError(
+                "Ambil foto verifikasi langsung dari kamera terlebih dahulu.",
+                R.id.takePhotoButton
+            )
+        }
+        return null
+    }
+
+    private fun buildTokenRequestMessage(form: RegistrationForm): String = listOf(
+        TOKEN_REQUEST_HEADER,
+        "Nama: ${form.name}",
+        "NIK: ${form.nik}",
+        "Provinsi: ${form.provinsi}",
+        "Kabupaten: ${form.kabupaten}",
+        "Kecamatan: ${form.kecamatan}",
+        "Kelurahan: ${form.kelurahan}",
+        "Alamat KTP: ${form.alamatKtp}",
+        "ID Perangkat: $deviceIdShort"
+    ).joinToString("\n")
+
+    private fun normalizeAdminWa(raw: String): String {
+        var digits = raw.filter(Char::isDigit)
+        if (digits.isEmpty()) return ""
+        if (digits.startsWith("0")) {
+            digits = "62" + digits.trimStart('0')
+        } else if (digits.startsWith("8")) {
+            digits = "62$digits"
+        }
+        return if (ADMIN_WA_PATTERN.matches(digits)) digits else ""
+    }
+
+    private fun readCachedAdminWa(): String =
+        normalizeAdminWa(adminWaPrefs.getString(KEY_ADMIN_WA, "").orEmpty())
+
+    private fun refreshAdminWaCache() {
+        cachedAdminWa = readCachedAdminWa()
+        if (FirebaseApp.getApps(applicationContext).isEmpty()) return
+        Thread {
+            val fetched = fetchAdminWaFromFirestore() ?: return@Thread
+            adminWaPrefs.edit().putString(KEY_ADMIN_WA, fetched).apply()
+            cachedAdminWa = fetched
+        }.start()
+    }
+
+    private fun fetchAdminWaFromFirestore(): String? = runCatching {
+        val snapshot = Tasks.await(
+            FirebaseFirestore.getInstance()
+                .collection(FIRESTORE_CONFIG_COLLECTION)
+                .document(FIRESTORE_RT_MASTER_DOC)
+                .get(),
+            ADMIN_WA_TIMEOUT_SECONDS,
+            TimeUnit.SECONDS
+        )
+        normalizeAdminWa(snapshot.getString(FIELD_ADMIN_WA).orEmpty())
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    private fun resolveAdminWa(onReady: (String) -> Unit) {
+        val cached = readCachedAdminWa()
+        if (cached.isNotEmpty()) {
+            cachedAdminWa = cached
+            refreshAdminWaCache()
+            onReady(cached)
+            return
+        }
+        if (FirebaseApp.getApps(applicationContext).isEmpty()) {
+            onReady(cachedAdminWa.ifEmpty { DEFAULT_ADMIN_WA })
+            return
+        }
+        Thread {
+            val fetched = fetchAdminWaFromFirestore()
+            if (fetched != null) {
+                adminWaPrefs.edit().putString(KEY_ADMIN_WA, fetched).apply()
+                cachedAdminWa = fetched
+            }
+            val resolved = fetched ?: cachedAdminWa.ifEmpty { DEFAULT_ADMIN_WA }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) onReady(resolved)
+            }
+        }.start()
+    }
+
+    private fun sendWhatsAppWithPhoto(photoUri: Uri, adminWa: String, message: String) {
+        val normalizedAdminWa = normalizeAdminWa(adminWa)
+            .ifEmpty { normalizeAdminWa(DEFAULT_ADMIN_WA) }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, photoUri)
+            putExtra(Intent.EXTRA_TEXT, message)
+            clipData = ClipData.newUri(contentResolver, "Foto Verifikasi dAlarm", photoUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (normalizedAdminWa.isNotEmpty()) {
+                val jid = "$normalizedAdminWa@s.whatsapp.net"
+                putExtra("jid", jid)
+                putExtra("recipient", jid)
+                putExtra(Intent.EXTRA_PHONE_NUMBER, normalizedAdminWa)
+            }
+        }
+
+        if (tryStartWhatsApp(shareIntent, WHATSAPP_PACKAGE)) return
+        if (tryStartWhatsApp(shareIntent, WHATSAPP_BUSINESS_PACKAGE)) return
+
+        try {
+            startActivity(
+                Intent.createChooser(shareIntent, "Kirim pengajuan token ke Admin")
+            )
+        } catch (_: Exception) {
+            Toast.makeText(
+                this,
+                "WhatsApp tidak terpasang dan tidak ada aplikasi untuk mengirim foto.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun tryStartWhatsApp(shareIntent: Intent, packageName: String): Boolean {
+        val targeted = Intent(shareIntent).setPackage(packageName)
+        return try {
+            startActivity(targeted)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -459,10 +893,25 @@ class RegisterActivity : AppCompatActivity() {
     private fun register() {
         val nik = input(R.id.nikInput).trim()
         val form = collectForm(nik)
+        val token = currentTokenInput()
+        if (!RegistrationTokenGuard.verifyToken(deviceIdShort, token)) {
+            val message = "Token tidak valid untuk perangkat ini. Hubungi Admin/Ketua RT."
+            tokenInputLayout.error = message
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            tokenInput.requestFocus()
+            return
+        }
+        tokenInputLayout.error = null
+
         val validationError = validate(form)
         if (validationError != null) {
             Toast.makeText(this, validationError, Toast.LENGTH_LONG).show()
-            if (validationError.startsWith("NIK")) nikInput.requestFocus()
+            when {
+                validationError.startsWith("NIK") -> nikInput.requestFocus()
+                validationError.contains("foto", ignoreCase = true) -> {
+                    findViewById<View>(R.id.takePhotoButton).requestFocus()
+                }
+            }
             return
         }
 
@@ -472,13 +921,13 @@ class RegisterActivity : AppCompatActivity() {
                 .setMessage("Aplikasi tidak dapat memberi hak pengurus RT kepada dirinya sendiri. Akun Firebase akan didaftarkan sebagai warga; minta admin proyek RT mengubah peran setelah memverifikasi akun.")
                 .setNegativeButton("Kembali", null)
                 .setPositiveButton("Daftar sebagai warga") { _, _ ->
-                    submitRegistration(form.copy(role = "warga"))
+                    submitRegistration(form.copy(role = "warga"), token)
                 }
                 .show()
             return
         }
 
-        submitRegistration(form)
+        submitRegistration(form, token)
     }
 
     private fun collectForm(nik: String): RegistrationForm = RegistrationForm(
@@ -498,7 +947,7 @@ class RegisterActivity : AppCompatActivity() {
     )
 
     private fun validate(form: RegistrationForm): String? {
-        if (!form.nik.matches(Regex("^[0-9]{16}$"))) {
+        if (!NIK_PATTERN.matches(form.nik)) {
             return "NIK wajib tepat 16 digit angka."
         }
         if (form.provinsi.isBlank() || form.kabupaten.isBlank() ||
@@ -506,10 +955,16 @@ class RegisterActivity : AppCompatActivity() {
         ) {
             return "Lengkapi Provinsi, Kabupaten/Kota, Kecamatan, Kelurahan/Desa, dan Alamat sesuai KTP."
         }
+        if (form.name.isBlank()) {
+            return "Nama Lengkap wajib diisi."
+        }
+        if (!hasValidPhoto()) {
+            return "Ambil foto verifikasi langsung dari kamera terlebih dahulu."
+        }
         return null
     }
 
-    private fun submitRegistration(form: RegistrationForm) {
+    private fun submitRegistration(form: RegistrationForm, token: String) {
         val registerButton = findViewById<MaterialButton>(R.id.registerButton)
         registerButton.isEnabled = false
         authRepository.register(
@@ -526,22 +981,16 @@ class RegisterActivity : AppCompatActivity() {
             kecamatan = form.kecamatan,
             kelurahan = form.kelurahan,
             alamatKtp = form.alamatKtp,
-            deviceIdHash = SecurityGuard.getDeviceIdHash(this)
+            deviceIdHash = SecurityGuard.getDeviceIdHash(this),
+            deviceIdShort = deviceIdShort,
+            registrationToken = token
         ) { result ->
             runOnUiThread {
-                registerButton.isEnabled = true
                 result.onSuccess {
-                    val destination = if (OnboardingStatus.isCompleted(this)) {
-                        MainActivity::class.java
-                    } else {
-                        OnboardingChecklistActivity::class.java
-                    }
-                    startActivity(
-                        Intent(this, destination)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    )
-                    finish()
+                    // Mandatory app-lock activation before entering MainActivity.
+                    showMandatoryAppLockActivation { navigateAfterRegistration() }
                 }.onFailure { error ->
+                    registerButton.isEnabled = true
                     Toast.makeText(
                         this,
                         error.message ?: "Pendaftaran belum berhasil. Periksa kembali data Anda.",
@@ -552,6 +1001,111 @@ class RegisterActivity : AppCompatActivity() {
         }
     }
 
+    private fun navigateAfterRegistration() {
+        val destination = if (OnboardingStatus.isCompleted(this)) {
+            MainActivity::class.java
+        } else {
+            OnboardingChecklistActivity::class.java
+        }
+        val intent = Intent(this, destination)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (destination == MainActivity::class.java) {
+            // The user just activated the lock, so the first MainActivity entry counts as verified.
+            intent.putExtra(MainActivity.EXTRA_APP_LOCK_VERIFIED, true)
+        }
+        startActivity(intent)
+        finish()
+    }
+
+    // -------------------------------------------------------------------------
+    // Wajib aktivasi kunci aplikasi setelah registrasi berhasil
+    // -------------------------------------------------------------------------
+
+    private fun showMandatoryAppLockActivation(onActivated: () -> Unit) {
+        val appLockManager = AppLockManager(this)
+        val biometricAvailable = AppLockManager.isBiometricAvailable(this)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Amankan Aplikasi dAlarm")
+            .setMessage("Wajib aktifkan PIN atau Sidik Jari agar aplikasi tidak disalahgunakan orang lain.")
+            .setCancelable(false)
+            .setPositiveButton("Buat PIN Keamanan", null)
+            .setNegativeButton("Aktifkan Sidik Jari / Biometrik", null)
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        activationDialog = dialog
+        dialog.setOnShowListener {
+            val pinButton = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+            val biometricButton = dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
+            biometricButton.isEnabled = biometricAvailable
+            biometricButton.alpha = if (biometricAvailable) 1f else 0.45f
+
+            pinButton.setOnClickListener {
+                if (activationPinDialog?.isShowing == true) return@setOnClickListener
+                activationPinDialog = appLockManager.showPinSetupDialog(this) {
+                    activationPinDialog = null
+                    if (!isFinishing && !isDestroyed) {
+                        if (activationDialog?.isShowing == true) activationDialog?.dismiss()
+                        activationDialog = null
+                        onActivated()
+                    }
+                }
+            }
+
+            biometricButton.setOnClickListener {
+                if (!AppLockManager.isBiometricAvailable(this)) {
+                    biometricButton.isEnabled = false
+                    biometricButton.alpha = 0.45f
+                    Toast.makeText(
+                        this,
+                        "Sidik jari / biometrik tidak tersedia di perangkat ini. Buat PIN keamanan.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
+                AppLockManager.showBiometricPrompt(
+                    activity = this,
+                    onSuccess = {
+                        if (!isFinishing && !isDestroyed) {
+                            appLockManager.enableBiometric()
+                            if (activationDialog?.isShowing == true) activationDialog?.dismiss()
+                            activationDialog = null
+                            onActivated()
+                        }
+                    },
+                    onError = { _, errorMessage ->
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(
+                                this,
+                                "Verifikasi biometrik belum berhasil: $errorMessage",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                )
+            }
+        }
+        dialog.show()
+    }
+
     private fun input(id: Int): String =
         findViewById<android.widget.EditText>(id).text?.toString().orEmpty()
+
+    companion object {
+        // Ganti dengan nomor WhatsApp Admin/Ketua RT default (format 628xxxxxxxxxx).
+        const val DEFAULT_ADMIN_WA = "6281234567890"
+        private const val ADMIN_CONFIG_PREFS = "dalarm_admin_config"
+        private const val KEY_ADMIN_WA = "admin_wa"
+        private const val FIRESTORE_CONFIG_COLLECTION = "config"
+        private const val FIRESTORE_RT_MASTER_DOC = "rt_master"
+        private const val FIELD_ADMIN_WA = "adminWa"
+        private const val ADMIN_WA_TIMEOUT_SECONDS = 3L
+        private const val TOKEN_REQUEST_HEADER = "[PENGAJUAN TOKEN dAlarm]"
+        private const val CAMERA_CACHE_DIR = "camera"
+        private const val KEY_CURRENT_PHOTO_PATH = "current_photo_path"
+        private const val KEY_CURRENT_PHOTO_MIRRORED = "current_photo_mirrored"
+        private const val WHATSAPP_PACKAGE = "com.whatsapp"
+        private const val WHATSAPP_BUSINESS_PACKAGE = "com.whatsapp.w4b"
+        private val NIK_PATTERN = Regex("^[0-9]{16}$")
+        private val ADMIN_WA_PATTERN = Regex("^628[0-9]{6,12}$")
+    }
 }

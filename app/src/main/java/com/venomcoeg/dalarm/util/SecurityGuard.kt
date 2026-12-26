@@ -25,15 +25,15 @@ object SecurityGuard {
     private const val EXPECTED_PACKAGE = "com.venomcoeg.dalarm"
 
     /**
-     * Lower-case SHA-256 fingerprints (64 hex chars) of the production release
-     * signing certificate(s). Compute with:
-     * `keytool -list -v -keystore release.jks -alias <alias> | grep SHA256`
-     * and paste the value without colons.
-     *
-     * Intentionally empty by default: release integrity checks fail closed until
-     * the real release certificate fingerprint is configured.
+     * Lower-case SHA-256 fingerprints (64 hex chars, without colons) of the
+     * production release signing certificate(s). Computed from the APK with
+     * `apksigner verify --print-certs app-release.apk` and cross-checked with
+     * `keytool -list -v -keystore /home/vios/keystores/dalarm-release.jks -alias dalarm_key`.
+     * The runtime comparison lowercases the certificate digest and expects no colons.
      */
-    private val RELEASE_CERT_SHA256: Set<String> = emptySet()
+    private val RELEASE_CERT_SHA256: Set<String> = setOf(
+        "02f95ca4fb0ee94c03c58ce8e4b5cce6d8c319355f8dcf7bf40e11c54ed49d1e"
+    )
 
     private val warningShowing = AtomicBoolean(false)
 

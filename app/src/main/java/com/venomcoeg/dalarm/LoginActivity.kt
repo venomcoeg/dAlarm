@@ -2,7 +2,6 @@ package com.venomcoeg.dalarm
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
@@ -27,11 +26,7 @@ class LoginActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_login)
         findViewById<MaterialButton>(R.id.loginButton).setOnClickListener { login() }
-        findViewById<MaterialButton>(R.id.demoLoginButton).setOnClickListener {
-            setButtonsEnabled(false)
-            authRepository.loginDemo(::onAuthResult)
-        }
-        findViewById<TextView>(R.id.registerLink).setOnClickListener {
+        findViewById<MaterialButton>(R.id.registerLink).setOnClickListener {
             startActivity(Intent(this, RegisterActivity::class.java))
         }
         PoweredByFooter.bind(findViewById(R.id.footerLink))
@@ -60,7 +55,6 @@ class LoginActivity : AppCompatActivity() {
 
     private fun setButtonsEnabled(enabled: Boolean) {
         findViewById<MaterialButton?>(R.id.loginButton)?.isEnabled = enabled
-        findViewById<MaterialButton?>(R.id.demoLoginButton)?.isEnabled = enabled
     }
 
     private fun openMain() {

@@ -15,5 +15,7 @@ data class UserProfile(
     val kelurahan: String = "",
     val alamatKtp: String = "",
     val deviceIdHash: String = "",
+    val deviceIdShort: String = "",
+    val tokenVerified: Boolean = false,
     val nikHash: String = ""
 )

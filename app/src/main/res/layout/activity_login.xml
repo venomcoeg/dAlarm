@@ -101,36 +101,22 @@
             app:backgroundTint="?attr/colorPrimary"
             app:cornerRadius="12dp" />
 
-        <TextView
-            android:id="@+id/registerLink"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:gravity="center"
-            android:minHeight="48dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="10dp"
-            android:text="Daftar Warga Baru"
-            android:textColor="?attr/colorPrimary"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/demoLoginButton"
+            android:id="@+id/registerLink"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:minHeight="48dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="12dp"
-            android:ellipsize="none"
-            android:maxLines="2"
-            android:text="Masuk Demo (Tanpa Firebase)"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="15sp"
-            app:strokeColor="?attr/colorOutline"
-            app:cornerRadius="12dp" />
+            android:minWidth="0dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:text="Daftar Warga Baru"
+            android:textAllCaps="false"
+            android:textColor="#EF4444"
+            android:textSize="16sp"
+            app:cornerRadius="12dp"
+            app:strokeColor="#EF4444" />
 
         <TextView
             android:id="@+id/footerLink"

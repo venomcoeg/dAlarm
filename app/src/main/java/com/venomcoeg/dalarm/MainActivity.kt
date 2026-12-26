@@ -19,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
@@ -39,6 +40,7 @@ import com.venomcoeg.dalarm.data.SecurityManager
 import com.venomcoeg.dalarm.data.ThemeManager
 import com.venomcoeg.dalarm.model.ReportItem
 import com.venomcoeg.dalarm.model.UserProfile
+import com.venomcoeg.dalarm.util.AppLockManager
 import com.venomcoeg.dalarm.util.OneShotLocation
 import com.venomcoeg.dalarm.util.PoweredByFooter
 import com.venomcoeg.dalarm.util.SecurityGuard
@@ -51,6 +53,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var authRepository: AuthRepository
     private lateinit var reportRepository: ReportRepository
     private lateinit var securityManager: SecurityManager
+    private lateinit var appLockManager: AppLockManager
     private lateinit var securityGateViewModel: SecurityGateViewModel
     private lateinit var securityLauncher: ActivityResultLauncher<Intent>
     private lateinit var locationPermissionLauncher: ActivityResultLauncher<Array<String>>
@@ -61,6 +64,9 @@ class MainActivity : AppCompatActivity() {
     private var needsForegroundUnlock = false
     private var onboardingRecheckInProgress = false
     private var permissionWarningShowing = false
+    private var appLockPromptActive = false
+    private var appLockPinDialog: AlertDialog? = null
+    private var appLockStatusDialog: AlertDialog? = null
     private var pendingSecurityPurpose: String? = null
     private var pendingSecurityAction: (() -> Unit)? = null
     private var pendingSecurityCancelAction: (() -> Unit)? = null
@@ -82,6 +88,7 @@ class MainActivity : AppCompatActivity() {
         authRepository = AuthRepository(this)
         reportRepository = ReportRepository(this)
         securityManager = SecurityManager(this)
+        appLockManager = AppLockManager(this)
         securityGateViewModel = ViewModelProvider(this)[SecurityGateViewModel::class.java]
         profile = authRepository.currentSession() ?: run {
             openLogin()
@@ -97,11 +104,23 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (intent.getBooleanExtra(EXTRA_APP_LOCK_VERIFIED, false)) {
+            // The user just activated/verified the lock during registration.
+            intent.removeExtra(EXTRA_APP_LOCK_VERIFIED)
+            securityGateViewModel.appLockUnlocked = true
+        }
+        if (appLockManager.isLockEnabled && !securityGateViewModel.appLockUnlocked) {
+            requestAppLock(PURPOSE_INITIAL_APP_LOCK)
+            return
+        }
+        completeInitialEntry()
+    }
+
+    private fun completeInitialEntry() {
         if (securityManager.isPinSet() && !securityGateViewModel.unlocked) {
             launchSecurity(SecurityLockActivity.MODE_VERIFY, PURPOSE_INITIAL_UNLOCK)
             return
         }
-
         unlockedThisInstance = true
         securityGateViewModel.unlocked = true
         showMainContent()
@@ -112,22 +131,165 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (onboardingRecheckInProgress) {
             onboardingRecheckInProgress = false
-        } else if (needsForegroundUnlock && unlockedThisInstance && securityManager.isPinSet() &&
-            pendingSecurityPurpose == null
+        } else if (needsForegroundUnlock && unlockedThisInstance && pendingSecurityPurpose == null &&
+            !appLockPromptActive
         ) {
             needsForegroundUnlock = false
-            launchSecurity(SecurityLockActivity.MODE_VERIFY, PURPOSE_FOREGROUND_UNLOCK)
+            if (appLockManager.isLockEnabled) {
+                securityGateViewModel.appLockUnlocked = false
+                requestAppLock(PURPOSE_FOREGROUND_APP_LOCK)
+            } else if (securityManager.isPinSet()) {
+                launchSecurity(SecurityLockActivity.MODE_VERIFY, PURPOSE_FOREGROUND_UNLOCK)
+            }
         }
         if (mainContentInitialized && pendingSecurityPurpose == null) checkPermissionRevocations()
     }
 
     override fun onStop() {
-        if (unlockedThisInstance && securityManager.isPinSet() && pendingSecurityPurpose == null &&
-            !onboardingRecheckInProgress
+        if (unlockedThisInstance && !appLockPromptActive &&
+            (securityManager.isPinSet() || appLockManager.isLockEnabled) &&
+            pendingSecurityPurpose == null && !onboardingRecheckInProgress
         ) {
             needsForegroundUnlock = true
         }
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        appLockPinDialog?.takeIf { it.isShowing }?.dismiss()
+        appLockStatusDialog?.takeIf { it.isShowing }?.dismiss()
+        appLockPinDialog = null
+        appLockStatusDialog = null
+        super.onDestroy()
+    }
+
+    // -------------------------------------------------------------------------
+    // Mandatory app lock verification (PIN / biometric)
+    // -------------------------------------------------------------------------
+
+    private fun requestAppLock(purpose: String) {
+        if (appLockPromptActive || isFinishing || isDestroyed) return
+        val type = appLockManager.lockType
+        if (type == AppLockManager.TYPE_BIOMETRIC && AppLockManager.isBiometricAvailable(this)) {
+            appLockPromptActive = true
+            AppLockManager.showBiometricPrompt(
+                activity = this,
+                onSuccess = {
+                    appLockPromptActive = false
+                    if (!isFinishing && !isDestroyed) onAppLockVerified(purpose)
+                },
+                onError = { _, errorMessage ->
+                    appLockPromptActive = false
+                    if (!isFinishing && !isDestroyed) {
+                        handleBiometricError(purpose, errorMessage)
+                    }
+                }
+            )
+            return
+        }
+
+        when {
+            appLockManager.hasPin -> {
+                val message = if (type == AppLockManager.TYPE_BIOMETRIC) {
+                    "Biometrik tidak tersedia saat ini. Masukkan PIN untuk membuka dAlarm."
+                } else {
+                    "Masukkan PIN untuk membuka dAlarm."
+                }
+                showAppLockPinVerification(purpose, message)
+            }
+            type == AppLockManager.TYPE_BIOMETRIC -> showBiometricRetryDialog(
+                purpose,
+                "Sidik jari / biometrik tidak tersedia di perangkat ini."
+            )
+            else -> showAppLockPinSetupFallback(purpose)
+        }
+    }
+
+    private fun handleBiometricError(purpose: String, errorMessage: CharSequence) {
+        if (appLockManager.hasPin) {
+            showAppLockPinVerification(
+                purpose,
+                "Biometrik belum berhasil diverifikasi. Masukkan PIN Anda untuk membuka dAlarm."
+            )
+        } else {
+            val reason = errorMessage.toString().trim().ifEmpty { "Verifikasi biometrik dibatalkan." }
+            showBiometricRetryDialog(purpose, reason)
+        }
+    }
+
+    private fun showAppLockPinVerification(purpose: String, message: String) {
+        if (appLockPromptActive || isFinishing || isDestroyed) return
+        appLockPromptActive = true
+        val dialog = appLockManager.showPinVerifyDialog(
+            activity = this,
+            title = "Verifikasi Keamanan",
+            message = message
+        ) {
+            appLockPromptActive = false
+            appLockPinDialog = null
+            onAppLockVerified(purpose)
+        }
+        appLockPinDialog = dialog
+        dialog.setOnDismissListener {
+            if (appLockPinDialog === dialog) appLockPinDialog = null
+        }
+    }
+
+    private fun showBiometricRetryDialog(purpose: String, reason: String) {
+        if (appLockPromptActive || isFinishing || isDestroyed) return
+        appLockPromptActive = true
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Verifikasi Keamanan")
+            .setMessage(
+                "$reason\n\nVerifikasi sidik jari diperlukan untuk membuka dAlarm. " +
+                    "Anda juga dapat membuat PIN sebagai cadangan."
+            )
+            .setCancelable(false)
+            .setPositiveButton("Coba Sidik Jari", null)
+            .setNegativeButton("Buat PIN", null)
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.setOnShowListener {
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                dialog.dismiss()
+                appLockPromptActive = false
+                appLockStatusDialog = null
+                requestAppLock(purpose)
+            }
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).setOnClickListener {
+                dialog.dismiss()
+                appLockPromptActive = false
+                appLockStatusDialog = null
+                showAppLockPinSetupFallback(purpose)
+            }
+        }
+        appLockStatusDialog = dialog
+        dialog.show()
+    }
+
+    private fun showAppLockPinSetupFallback(purpose: String) {
+        if (appLockPromptActive || isFinishing || isDestroyed) return
+        appLockPromptActive = true
+        val dialog = appLockManager.showPinSetupDialog(
+            activity = this,
+            title = "Aktifkan PIN Keamanan",
+            message = "Buat PIN 4–6 digit untuk membuka dAlarm."
+        ) {
+            appLockPromptActive = false
+            appLockPinDialog = null
+            onAppLockVerified(purpose)
+        }
+        appLockPinDialog = dialog
+        dialog.setOnDismissListener {
+            if (appLockPinDialog === dialog) appLockPinDialog = null
+        }
+    }
+
+    private fun onAppLockVerified(purpose: String) {
+        securityGateViewModel.appLockUnlocked = true
+        if (purpose == PURPOSE_INITIAL_APP_LOCK || !mainContentInitialized) {
+            completeInitialEntry()
+        }
     }
 
     private fun showMainContent() {
@@ -143,7 +305,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun offerPinSetupIfNeeded() {
-        if (securityManager.isPinSet()) return
+        if (securityManager.isPinSet() || appLockManager.isLockEnabled) return
         val preferences = getSharedPreferences(SECURITY_PROMPT_PREFS, MODE_PRIVATE)
         if (preferences.getBoolean(KEY_SECURITY_PROMPT_SEEN, false)) return
         preferences.edit().putBoolean(KEY_SECURITY_PROMPT_SEEN, true).apply()
@@ -788,6 +950,7 @@ class MainActivity : AppCompatActivity() {
                     unlockedThisInstance = true
                     securityGateViewModel.unlocked = true
                     showMainContent()
+                    offerPinSetupIfNeeded()
                 }
                 PURPOSE_EMERGENCY_REPORT -> onSuccess?.invoke()
                 PURPOSE_FOREGROUND_UNLOCK -> Unit
@@ -823,17 +986,20 @@ class MainActivity : AppCompatActivity() {
         finish()
     }
 
-    private companion object {
-        const val PURPOSE_INITIAL_UNLOCK = "initial_unlock"
-        const val PURPOSE_FOREGROUND_UNLOCK = "foreground_unlock"
-        const val PURPOSE_EMERGENCY_REPORT = "emergency_report"
-        const val PURPOSE_SECURITY_SETTINGS = "security_settings"
-        const val SECURITY_PROMPT_PREFS = "dalarm_security_prompt"
-        const val KEY_SECURITY_PROMPT_SEEN = "pin_prompt_seen"
-        const val MENU_SECURITY = 1001
-        const val MENU_PERMISSIONS = 1002
-        const val MENU_ABOUT = 1003
-        const val MENU_LOGOUT = 1004
-        const val MENU_THEME = 1005
+    companion object {
+        const val EXTRA_APP_LOCK_VERIFIED = "app_lock_verified"
+        private const val PURPOSE_INITIAL_UNLOCK = "initial_unlock"
+        private const val PURPOSE_FOREGROUND_UNLOCK = "foreground_unlock"
+        private const val PURPOSE_EMERGENCY_REPORT = "emergency_report"
+        private const val PURPOSE_SECURITY_SETTINGS = "security_settings"
+        private const val PURPOSE_INITIAL_APP_LOCK = "initial_app_lock"
+        private const val PURPOSE_FOREGROUND_APP_LOCK = "foreground_app_lock"
+        private const val SECURITY_PROMPT_PREFS = "dalarm_security_prompt"
+        private const val KEY_SECURITY_PROMPT_SEEN = "pin_prompt_seen"
+        private const val MENU_SECURITY = 1001
+        private const val MENU_PERMISSIONS = 1002
+        private const val MENU_ABOUT = 1003
+        private const val MENU_LOGOUT = 1004
+        private const val MENU_THEME = 1005
     }
 }

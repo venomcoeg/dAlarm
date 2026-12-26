@@ -15,6 +15,8 @@ app/google-services.json
 *.key
 *.p8
 key.properties
+keystore.properties
+**/keystore.properties
 **/service-account*.json
 **/*firebase-adminsdk*.json
 /firebase/functions/.env

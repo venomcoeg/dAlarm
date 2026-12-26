@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessaging
 import com.venomcoeg.dalarm.model.UserProfile
+import com.venomcoeg.dalarm.util.RegistrationTokenGuard
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
@@ -64,6 +65,8 @@ class AuthRepository(context: Context) {
                                 kelurahan = document.getString("kelurahan").orEmpty(),
                                 alamatKtp = document.getString("alamatKtp").orEmpty(),
                                 deviceIdHash = document.getString("deviceIdHash").orEmpty(),
+                                deviceIdShort = document.getString("deviceIdShort").orEmpty(),
+                                tokenVerified = document.getBoolean("tokenVerified") ?: false,
                                 nikHash = document.getString("nikHash").orEmpty()
                             )
                             finishLogin(profile, callback)
@@ -74,19 +77,6 @@ class AuthRepository(context: Context) {
         } catch (error: Exception) {
             loginDemoAccount(cleanEmail, password, callback)
         }
-    }
-
-    fun loginDemo(callback: (Result<UserProfile>) -> Unit) {
-        val profile = UserProfile(
-            uid = "demo-${UUID.randomUUID()}",
-            namaLengkap = "Warga Demo",
-            nomorRumahBlok = "A-01",
-            nomorWa = "081234567890",
-            rtId = DEFAULT_RT,
-            role = ROLE_WARGA,
-            createdAt = System.currentTimeMillis()
-        )
-        finishLogin(profile, callback)
     }
 
     fun register(
@@ -104,6 +94,8 @@ class AuthRepository(context: Context) {
         kelurahan: String,
         alamatKtp: String,
         deviceIdHash: String,
+        deviceIdShort: String,
+        registrationToken: String,
         callback: (Result<UserProfile>) -> Unit
     ) {
         val cleanEmail = email.trim().lowercase(Locale.ROOT)
@@ -119,6 +111,7 @@ class AuthRepository(context: Context) {
         val cleanKelurahan = kelurahan.trim()
         val cleanAlamatKtp = alamatKtp.trim()
         val cleanDeviceIdHash = deviceIdHash.trim().lowercase(Locale.ROOT)
+        val cleanDeviceIdShort = deviceIdShort.trim().lowercase(Locale.ROOT)
 
         if (cleanName.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() || password.length < 6 ||
             cleanHouse.isBlank() || cleanWa.isBlank() || !RT_ID_PATTERN.matches(cleanRt)
@@ -140,13 +133,19 @@ class AuthRepository(context: Context) {
             callback(Result.failure(IllegalArgumentException("Identitas perangkat tidak valid. Buka ulang aplikasi lalu coba lagi.")))
             return
         }
+        if (!DEVICE_ID_SHORT_PATTERN.matches(cleanDeviceIdShort) ||
+            !RegistrationTokenGuard.verifyToken(cleanDeviceIdShort, registrationToken)
+        ) {
+            callback(Result.failure(IllegalArgumentException("Token tidak valid untuk perangkat ini. Hubungi Admin/Ketua RT.")))
+            return
+        }
         val cleanNikHash = sha256Hex(cleanNik)
 
         if (!isFirebaseReady()) {
             registerDemoAccount(
                 cleanName, cleanEmail, password, cleanHouse, cleanWa, cleanRt, cleanRole,
                 cleanNik, cleanProvinsi, cleanKabupaten, cleanKecamatan, cleanKelurahan,
-                cleanAlamatKtp, cleanDeviceIdHash, cleanNikHash, callback
+                cleanAlamatKtp, cleanDeviceIdHash, cleanDeviceIdShort, cleanNikHash, callback
             )
             return
         }
@@ -178,6 +177,8 @@ class AuthRepository(context: Context) {
                         kelurahan = cleanKelurahan,
                         alamatKtp = cleanAlamatKtp,
                         deviceIdHash = cleanDeviceIdHash,
+                        deviceIdShort = cleanDeviceIdShort,
+                        tokenVerified = true,
                         nikHash = cleanNikHash
                     )
 
@@ -212,7 +213,7 @@ class AuthRepository(context: Context) {
             registerDemoAccount(
                 cleanName, cleanEmail, password, cleanHouse, cleanWa, cleanRt, cleanRole,
                 cleanNik, cleanProvinsi, cleanKabupaten, cleanKecamatan, cleanKelurahan,
-                cleanAlamatKtp, cleanDeviceIdHash, cleanNikHash, callback
+                cleanAlamatKtp, cleanDeviceIdHash, cleanDeviceIdShort, cleanNikHash, callback
             )
         }
     }
@@ -240,7 +241,7 @@ class AuthRepository(context: Context) {
         val accountKey = accountKey(email)
         val savedHash = demoAccounts.getString("$accountKey.password_hash", null)
         if (savedHash == null || savedHash != hashPassword(password)) {
-            callback(Result.failure(IllegalArgumentException("Akun demo tidak ditemukan atau password salah. Daftar terlebih dahulu atau gunakan tombol Masuk Demo.")))
+            callback(Result.failure(IllegalArgumentException("Email atau password salah. Silakan daftar terlebih dahulu bila belum memiliki akun.")))
             return
         }
 
@@ -267,6 +268,7 @@ class AuthRepository(context: Context) {
         kelurahan: String,
         alamatKtp: String,
         deviceIdHash: String,
+        deviceIdShort: String,
         nikHash: String,
         callback: (Result<UserProfile>) -> Unit
     ) {
@@ -295,6 +297,8 @@ class AuthRepository(context: Context) {
             kelurahan = kelurahan,
             alamatKtp = alamatKtp,
             deviceIdHash = deviceIdHash,
+            deviceIdShort = deviceIdShort,
+            tokenVerified = true,
             nikHash = nikHash
         )
         demoAccounts.edit()
@@ -313,6 +317,8 @@ class AuthRepository(context: Context) {
             .putString("$accountKey.kelurahan", profile.kelurahan)
             .putString("$accountKey.alamatKtp", profile.alamatKtp)
             .putString("$accountKey.deviceIdHash", profile.deviceIdHash)
+            .putString("$accountKey.deviceIdShort", profile.deviceIdShort)
+            .putBoolean("$accountKey.tokenVerified", profile.tokenVerified)
             .putString("$accountKey.nikHash", profile.nikHash)
             .putString("nik.$nikHash", accountKey)
             .apply()
@@ -336,6 +342,8 @@ class AuthRepository(context: Context) {
             kelurahan = demoAccounts.getString("$accountKey.kelurahan", "").orEmpty(),
             alamatKtp = demoAccounts.getString("$accountKey.alamatKtp", "").orEmpty(),
             deviceIdHash = demoAccounts.getString("$accountKey.deviceIdHash", "").orEmpty(),
+            deviceIdShort = demoAccounts.getString("$accountKey.deviceIdShort", "").orEmpty(),
+            tokenVerified = demoAccounts.getBoolean("$accountKey.tokenVerified", false),
             nikHash = demoAccounts.getString("$accountKey.nikHash", "").orEmpty()
         )
     }
@@ -384,5 +392,6 @@ class AuthRepository(context: Context) {
         val RT_ID_PATTERN = Regex("rt_0[12]")
         val NIK_PATTERN = Regex("^[0-9]{16}$")
         val HASH_PATTERN = Regex("^[0-9a-f]{64}$")
+        val DEVICE_ID_SHORT_PATTERN = Regex("^[a-z0-9]{16}$")
     }
 }

@@ -26,6 +26,8 @@ class UserSessionManager(context: Context) {
             .putString(KEY_KELURAHAN, profile.kelurahan)
             .putString(KEY_ALAMAT_KTP, profile.alamatKtp)
             .putString(KEY_DEVICE_ID_HASH, profile.deviceIdHash)
+            .putString(KEY_DEVICE_ID_SHORT, profile.deviceIdShort)
+            .putBoolean(KEY_TOKEN_VERIFIED, profile.tokenVerified)
             .putString(KEY_NIK_HASH, profile.nikHash)
             .apply()
     }
@@ -48,6 +50,8 @@ class UserSessionManager(context: Context) {
             kelurahan = preferences.getString(KEY_KELURAHAN, "").orEmpty(),
             alamatKtp = preferences.getString(KEY_ALAMAT_KTP, "").orEmpty(),
             deviceIdHash = preferences.getString(KEY_DEVICE_ID_HASH, "").orEmpty(),
+            deviceIdShort = preferences.getString(KEY_DEVICE_ID_SHORT, "").orEmpty(),
+            tokenVerified = preferences.getBoolean(KEY_TOKEN_VERIFIED, false),
             nikHash = preferences.getString(KEY_NIK_HASH, "").orEmpty()
         )
     }
@@ -73,6 +77,8 @@ class UserSessionManager(context: Context) {
         const val KEY_KELURAHAN = "kelurahan"
         const val KEY_ALAMAT_KTP = "alamat_ktp"
         const val KEY_DEVICE_ID_HASH = "device_id_hash"
+        const val KEY_DEVICE_ID_SHORT = "device_id_short"
+        const val KEY_TOKEN_VERIFIED = "token_verified"
         const val KEY_NIK_HASH = "nik_hash"
     }
 }
