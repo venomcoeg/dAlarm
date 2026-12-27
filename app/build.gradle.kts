@@ -20,8 +20,8 @@ android {
         applicationId = "com.venomcoeg.dalarm"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     compileOptions {
@@ -91,6 +91,13 @@ dependencies {
 }
 
 // Apply the Google Services plugin only after a Firebase config has been added.
-if (file("google-services.json").exists()) {
+val googleServicesFile = file("google-services.json")
+if (googleServicesFile.exists()) {
     apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.warn(
+        "app/google-services.json tidak ditemukan: plugin com.google.gms.google-services " +
+            "TIDAK diterapkan dan Firebase (Auth/Firestore/FCM) tidak akan berfungsi pada APK ini. " +
+            "Unduh file konfigurasi dari Firebase Console untuk package com.venomcoeg.dalarm."
+    )
 }

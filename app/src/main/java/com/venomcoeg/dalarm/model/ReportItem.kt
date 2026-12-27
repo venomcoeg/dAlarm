@@ -5,7 +5,7 @@ data class ReportItem(
     val pelaporUid: String = "",
     val pelaporNama: String = "",
     val nomorRumahBlok: String = "",
-    val rtId: String = "rt_01",
+    val rtId: String = "",
     val groupId: String = "",
     val kategori: String = "info",
     val criterion: String = "",

@@ -3,6 +3,7 @@ package com.venomcoeg.dalarm.data
 import android.net.Uri
 import android.util.Base64
 import com.venomcoeg.dalarm.model.WargaCrosscheck
+import com.venomcoeg.dalarm.util.RtIdNormalizer
 import org.json.JSONObject
 import java.util.Locale
 
@@ -88,10 +89,30 @@ object WargaCrosscheckParser {
                 "alamat", "alamat keterangan rumah", "alamat rumah",
                 "keterangan rumah", "alamat sesuai ktp", "address" -> if (alamat.isBlank()) alamat = value
 
-                "rtid", "rt id" -> if (rtId.isBlank()) rtId = value
+                "rtid", "rt id", "dusun / rt", "dusun/rt", "dusun", "dusun rt" -> {
+                    if (rtId.isBlank()) {
+                        rtId = RtIdNormalizer.normalize(value)
+                            .ifBlank { RtIdNormalizer.extract(value) }
+                    }
+                }
 
-                "wilayah", "rt", "rt wilayah", "rt rw", "wilayah rt",
-                "rtrw", "rt rw wilayah" -> if (wilayah.isBlank()) wilayah = value
+                "rt", "rt / rw", "rt rw", "rtrw" -> {
+                    if (wilayah.isBlank()) wilayah = value
+                    if (rtId.isBlank()) {
+                        val normalized = RtIdNormalizer.normalize(value)
+                            .ifBlank { RtIdNormalizer.extract(value) }
+                        if (normalized.isNotBlank()) rtId = normalized
+                    }
+                }
+
+                "wilayah", "rt wilayah", "wilayah rt", "rt rw wilayah" -> {
+                    if (wilayah.isBlank()) wilayah = value
+                    if (rtId.isBlank()) {
+                        val normalized = RtIdNormalizer.normalize(value)
+                            .ifBlank { RtIdNormalizer.extract(value) }
+                        if (normalized.isNotBlank()) rtId = normalized
+                    }
+                }
 
                 "kode", "kode warga", "kode crosscheck", "kodewarga",
                 "kode warga baru" -> if (kode.isBlank()) kode = value
@@ -171,7 +192,7 @@ object WargaCrosscheckParser {
             alamat = cleanAlamat,
             wilayah = sanitizeLine(wilayah, 120).ifBlank { "Belum disebutkan" },
             kode = sanitizeLine(kode, 60),
-            rtId = sanitizeLine(rtId, 20).lowercase(Locale.ROOT),
+            rtId = RtIdNormalizer.normalize(rtId),
             createdAt = createdAt,
             source = sanitizeLine(source, 40)
         )

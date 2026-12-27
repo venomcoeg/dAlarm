@@ -42,7 +42,7 @@ class UserSessionManager(context: Context) {
             namaLengkap = preferences.getString(KEY_NAME, "Warga").orEmpty(),
             nomorRumahBlok = preferences.getString(KEY_HOUSE, "").orEmpty(),
             nomorWa = preferences.getString(KEY_WHATSAPP, "").orEmpty(),
-            rtId = preferences.getString(KEY_RT, "rt_01").orEmpty(),
+            rtId = preferences.getString(KEY_RT, "").orEmpty(),
             role = preferences.getString(KEY_ROLE, "warga").orEmpty(),
             createdAt = preferences.getLong(KEY_CREATED_AT, 0L),
             nik = preferences.getString(KEY_NIK, "").orEmpty(),

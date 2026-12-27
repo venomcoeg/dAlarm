@@ -9,6 +9,7 @@ import com.venomcoeg.dalarm.data.InfoRepository
 import com.venomcoeg.dalarm.data.WargaCrosscheckParser
 import com.venomcoeg.dalarm.data.WargaCrosscheckRepository
 import com.venomcoeg.dalarm.model.InfoItem
+import com.venomcoeg.dalarm.util.RtIdNormalizer
 import java.util.Locale
 
 /** Event-driven FCM entry point. It performs no polling and keeps no service running. */
@@ -41,7 +42,11 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             firstValue(data, "type").equals(NotificationHelper.CATEGORY_DARURAT, ignoreCase = true)
 
         if (!isUrgent) {
-            handleInfo(data, payloadGroupId.ifBlank { session?.effectiveGroupId.orEmpty() })
+            handleInfo(
+                data,
+                payloadGroupId.ifBlank { session?.effectiveGroupId.orEmpty() },
+                session?.rtId.orEmpty()
+            )
             return
         }
 
@@ -80,11 +85,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         }
     }
 
-    private fun handleInfo(data: Map<String, String>, groupId: String) {
+    private fun handleInfo(data: Map<String, String>, groupId: String, fallbackRtId: String) {
         try {
             val judul = firstValue(data, "judul", "judulRingkas").trim()
             val isi = firstValue(data, "isi", "detailIsi").trim()
             if (judul.isBlank() && isi.isBlank()) return
+            val rtId = RtIdNormalizer.normalize(firstValue(data, "rtId"))
+                .ifBlank { RtIdNormalizer.normalize(fallbackRtId) }
             val info = InfoItem(
                 id = firstValue(data, "infoId", "id").ifBlank {
                     "info-" + (judul + isi).hashCode().toUInt().toString(16)
@@ -96,7 +103,7 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
                 pengirimUid = firstValue(data, "pengirimUid", "pelaporUid"),
                 pengirimNama = firstValue(data, "pengirimNama", "pelaporNama").ifBlank { "Warga" },
                 nomorRumahBlok = firstValue(data, "nomorRumahBlok"),
-                rtId = firstValue(data, "rtId").ifBlank { "rt_01" },
+                rtId = rtId,
                 waktuKirim = firstValue(data, "waktuKirim", "timestamp")
                     .toLongOrNull() ?: System.currentTimeMillis()
             )
@@ -114,18 +121,19 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
     private fun handleWargaBaru(data: Map<String, String>, sessionRtId: String, sessionGroupId: String) {
         try {
-            val rtId = firstValue(data, "rtId", "rt_id").trim()
+            val rtId = RtIdNormalizer.normalize(firstValue(data, "rtId", "rt_id"))
+            val normalizedSessionRtId = RtIdNormalizer.normalize(sessionRtId)
             val groupId = firstValue(data, "groupId").trim()
             if (groupId.isNotBlank() && sessionGroupId.isNotBlank() &&
                 !groupId.equals(sessionGroupId, ignoreCase = true)
             ) return
-            if (rtId.isNotBlank() && sessionRtId.isNotBlank() &&
-                !sessionRtId.equals(rtId, ignoreCase = true)
+            if (rtId.isNotBlank() && normalizedSessionRtId.isNotBlank() &&
+                !normalizedSessionRtId.equals(rtId, ignoreCase = true)
             ) return
 
             val parsed = WargaCrosscheckParser.fromKeyValues(data, "fcm") ?: return
-            val enriched = if (parsed.rtId.isBlank() && sessionRtId.isNotBlank()) {
-                parsed.copy(rtId = sessionRtId)
+            val enriched = if (parsed.rtId.isBlank() && normalizedSessionRtId.isNotBlank()) {
+                parsed.copy(rtId = normalizedSessionRtId)
             } else {
                 parsed
             }

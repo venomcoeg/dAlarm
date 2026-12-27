@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
+import android.util.Base64
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
@@ -26,17 +27,20 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.OnboardingStatus
 import com.venomcoeg.dalarm.util.AppLockManager
+import com.venomcoeg.dalarm.util.FirebaseBootstrap
 import com.venomcoeg.dalarm.util.PoweredByFooter
 import com.venomcoeg.dalarm.util.RegistrationTokenGuard
+import com.venomcoeg.dalarm.util.RtIdNormalizer
 import com.venomcoeg.dalarm.util.ScrollPickerBottomSheet
 import com.venomcoeg.dalarm.util.SecurityGuard
 import com.venomcoeg.dalarm.util.WilayahHelper
+import org.json.JSONObject
 import java.io.File
+import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -65,6 +69,8 @@ class RegisterActivity : AppCompatActivity() {
     private var currentPhotoMirrored = true
     private var activationDialog: AlertDialog? = null
     private var activationPinDialog: AlertDialog? = null
+    private var sendingTokenRequest = false
+    private val secureRandom = SecureRandom()
 
     private val selfieCameraLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -110,6 +116,7 @@ class RegisterActivity : AppCompatActivity() {
         val house: String,
         val wa: String,
         val adminId: String,
+        val rtId: String,
         val nik: String,
         val provinsi: String,
         val kabupaten: String,
@@ -391,10 +398,86 @@ class RegisterActivity : AppCompatActivity() {
             return
         }
 
-        val message = buildTokenRequestMessage(form)
-        resolveAdminWa { adminWa ->
-            sendWhatsAppWithPhoto(photoUri, adminWa, message)
+        if (sendingTokenRequest) return
+        sendingTokenRequest = true
+        val sendButton = findViewById<MaterialButton>(R.id.sendToAdminButton)
+        sendButton.isEnabled = false
+
+        Thread {
+            val pendingCode = savePendingRegistration(form)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                sendingTokenRequest = false
+                sendButton.isEnabled = true
+                val message = if (pendingCode != null) {
+                    buildShortCodeRequestMessage(form, pendingCode)
+                } else {
+                    Toast.makeText(
+                        this,
+                        "Gagal menyimpan kode registrasi ke server (periksa koneksi internet). Mengirim format lama DALARM1...",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    buildTokenRequestMessage(form)
+                }
+                resolveAdminWa { adminWa ->
+                    sendWhatsAppWithPhoto(photoUri, adminWa, message)
+                }
+            }
+        }.start()
+    }
+
+    private fun buildShortCodeRequestMessage(form: RegistrationForm, rawCode: String): String = listOf(
+        TOKEN_REQUEST_HEADER,
+        "Nama: ${form.name}",
+        "KODE: ${formatRegistrationCode(rawCode)}"
+    ).joinToString("\n")
+
+    private fun savePendingRegistration(form: RegistrationForm): String? {
+        if (!FirebaseBootstrap.isFirestoreReady(applicationContext)) return null
+        return runCatching {
+            val firestore = FirebaseFirestore.getInstance()
+            val collection = firestore.collection(FIRESTORE_PENDING_REGISTRATIONS_COLLECTION)
+            var chosenCode: String? = null
+            var documentRef: com.google.firebase.firestore.DocumentReference? = null
+            var attempts = 0
+            while (attempts < MAX_REGISTRATION_CODE_ATTEMPTS && documentRef == null) {
+                attempts++
+                val code = generateRegistrationCode()
+                val candidate = collection.document(code)
+                val snapshot = Tasks.await(
+                    candidate.get(),
+                    FIRESTORE_TIMEOUT_SECONDS,
+                    TimeUnit.SECONDS
+                )
+                if (!snapshot.exists()) {
+                    chosenCode = code
+                    documentRef = candidate
+                }
+            }
+            val code = chosenCode ?: return@runCatching null
+            val ref = documentRef ?: return@runCatching null
+            val data = LinkedHashMap<String, Any>(buildRegistrationPayloadData(form))
+            data[FIELD_CREATED_AT] = System.currentTimeMillis()
+            Tasks.await(ref.set(data), FIRESTORE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            code
+        }.getOrNull()
+    }
+
+    private fun generateRegistrationCode(): String {
+        val chars = CharArray(REGISTRATION_CODE_LENGTH)
+        for (index in chars.indices) {
+            chars[index] = REGISTRATION_CODE_ALPHABET[
+                secureRandom.nextInt(REGISTRATION_CODE_ALPHABET.length)
+            ]
         }
+        return String(chars)
+    }
+
+    private fun formatRegistrationCode(rawCode: String): String {
+        val clean = rawCode.uppercase(Locale.ROOT)
+            .filter { it in REGISTRATION_CODE_ALPHABET }
+            .take(REGISTRATION_CODE_LENGTH)
+        return if (clean.length > 4) "${clean.take(4)}-${clean.drop(4)}" else clean
     }
 
     private fun validateTokenRequest(form: RegistrationForm): FormError? {
@@ -421,6 +504,12 @@ class RegisterActivity : AppCompatActivity() {
         if (form.alamatKtp.isBlank()) {
             return FormError("Alamat sesuai KTP wajib diisi.", R.id.alamatKtpInput)
         }
+        if (form.rtId.isBlank()) {
+            return FormError(
+                "RT wajib dicantumkan pada Alamat KTP atau Nomor Rumah / Blok (contoh: RT 006).",
+                R.id.alamatKtpInput
+            )
+        }
         if (form.name.isBlank()) {
             return FormError("Nama Lengkap wajib diisi.", R.id.nameInput)
         }
@@ -443,9 +532,43 @@ class RegisterActivity : AppCompatActivity() {
         "Kecamatan: ${form.kecamatan}",
         "Kelurahan: ${form.kelurahan}",
         "Alamat KTP: ${form.alamatKtp}",
-        "Dusun / RT: $DEFAULT_RT_ID",
-        "ID Perangkat: $deviceIdShort"
+        "Dusun / RT: ${form.rtId}",
+        "ID Perangkat: $deviceIdShort",
+        "KODE_DATA: ${buildStructuredPayload(form)}"
     ).joinToString("\n")
+
+    private fun buildStructuredPayloadJson(form: RegistrationForm): JSONObject = JSONObject().apply {
+        put("adminId", form.adminId)
+        put("deviceId", deviceIdShort)
+        put("nama", form.name)
+        put("wa", form.wa)
+        put("provinsi", form.provinsi)
+        put("kabupaten", form.kabupaten)
+        put("kecamatan", form.kecamatan)
+        put("kelurahan", form.kelurahan)
+        put("rt", RtIdNormalizer.normalize(form.rtId).ifEmpty { form.rtId })
+        put("alamatKtp", form.alamatKtp)
+        put("nik", form.nik)
+    }
+
+    private fun buildRegistrationPayloadData(form: RegistrationForm): Map<String, Any> {
+        val json = buildStructuredPayloadJson(form)
+        val data = LinkedHashMap<String, Any>()
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            data[key] = json.get(key)
+        }
+        return data
+    }
+
+    private fun buildStructuredPayload(form: RegistrationForm): String {
+        val encoded = Base64.encodeToString(
+            buildStructuredPayloadJson(form).toString().toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return "$PAYLOAD_PREFIX$encoded"
+    }
 
     private fun normalizeAdminWa(raw: String): String {
         var digits = raw.filter(Char::isDigit)
@@ -463,7 +586,7 @@ class RegisterActivity : AppCompatActivity() {
 
     private fun refreshAdminWaCache() {
         cachedAdminWa = readCachedAdminWa()
-        if (FirebaseApp.getApps(applicationContext).isEmpty()) return
+        if (!FirebaseBootstrap.isConfigured(applicationContext)) return
         Thread {
             val fetched = fetchAdminWaFromFirestore() ?: return@Thread
             adminWaPrefs.edit().putString(KEY_ADMIN_WA, fetched).apply()
@@ -491,7 +614,7 @@ class RegisterActivity : AppCompatActivity() {
             onReady(cached)
             return
         }
-        if (FirebaseApp.getApps(applicationContext).isEmpty()) {
+        if (!FirebaseBootstrap.isConfigured(applicationContext)) {
             onReady(cachedAdminWa.ifEmpty { DEFAULT_ADMIN_WA })
             return
         }
@@ -924,6 +1047,8 @@ class RegisterActivity : AppCompatActivity() {
             Toast.makeText(this, validationError, Toast.LENGTH_LONG).show()
             when {
                 validationError.startsWith("ID Profil Admin") -> findViewById<View>(R.id.adminIdInput).requestFocus()
+                validationError.startsWith("Password") -> findViewById<View>(R.id.passwordInput).requestFocus()
+                validationError.startsWith("RT ") -> findViewById<View>(R.id.alamatKtpInput).requestFocus()
                 validationError.startsWith("NIK") -> nikInput.requestFocus()
                 validationError.contains("foto", ignoreCase = true) -> {
                     findViewById<View>(R.id.takePhotoButton).requestFocus()
@@ -939,10 +1064,11 @@ class RegisterActivity : AppCompatActivity() {
     private fun collectForm(nik: String): RegistrationForm = RegistrationForm(
         name = input(R.id.nameInput).trim(),
         email = input(R.id.emailInput).trim(),
-        password = input(R.id.passwordInput),
+        password = input(R.id.passwordInput).trim(),
         house = input(R.id.houseInput).trim(),
         wa = input(R.id.whatsappInput).trim(),
         adminId = normalizeAdminIdInput(input(R.id.adminIdInput)),
+        rtId = extractRtIdFromInputs(),
         nik = nik,
         provinsi = input(R.id.provinsiInput).trim(),
         kabupaten = input(R.id.kabupatenInput).trim(),
@@ -955,12 +1081,25 @@ class RegisterActivity : AppCompatActivity() {
     private fun normalizeAdminIdInput(raw: String): String =
         raw.replace(Regex("\\s+"), "").uppercase(Locale.ROOT)
 
+    private fun extractRtIdFromInputs(): String {
+        val sources = listOf(R.id.alamatKtpInput, R.id.houseInput)
+        for (source in sources) {
+            val normalized = RtIdNormalizer.extract(input(source))
+            if (normalized.isNotBlank()) return normalized
+        }
+        return ""
+    }
+
     private fun validate(form: RegistrationForm): String? {
         if (form.adminId.isBlank()) {
             adminIdInputLayout.error = "ID Profil Admin wajib diisi"
             return "ID Profil Admin wajib diisi"
         }
         adminIdInputLayout.error = null
+        if (form.password.length < 6) {
+            findViewById<View>(R.id.passwordInput).requestFocus()
+            return "Password minimal 6 karakter"
+        }
         if (!NIK_PATTERN.matches(form.nik)) {
             return "NIK wajib tepat 16 digit angka."
         }
@@ -974,6 +1113,10 @@ class RegisterActivity : AppCompatActivity() {
             form.kecamatan.isBlank() || form.kelurahan.isBlank() || form.alamatKtp.isBlank()
         ) {
             return "Lengkapi Provinsi, Kabupaten/Kota, Kecamatan, Kelurahan/Desa, dan Alamat sesuai KTP."
+        }
+        if (form.rtId.isBlank()) {
+            findViewById<View>(R.id.alamatKtpInput).requestFocus()
+            return "RT wajib dicantumkan pada Alamat KTP atau Nomor Rumah / Blok (contoh: RT 006)."
         }
         if (form.name.isBlank()) {
             return "Nama Lengkap wajib diisi."
@@ -994,6 +1137,7 @@ class RegisterActivity : AppCompatActivity() {
             nomorRumahBlok = form.house,
             nomorWa = form.wa,
             adminId = form.adminId,
+            rtId = form.rtId,
             nik = form.nik,
             provinsi = form.provinsi,
             kabupaten = form.kabupaten,
@@ -1046,67 +1190,66 @@ class RegisterActivity : AppCompatActivity() {
     private fun showMandatoryAppLockActivation(onActivated: () -> Unit) {
         val appLockManager = AppLockManager(this)
         val biometricAvailable = AppLockManager.isBiometricAvailable(this)
+        val content = layoutInflater.inflate(R.layout.dialog_app_lock_activation, null)
+        val pinButton = content.findViewById<MaterialButton>(R.id.btnCreatePin)
+        val biometricButton = content.findViewById<MaterialButton>(R.id.btnEnableBiometric)
         val dialog = MaterialAlertDialogBuilder(this)
-            .setTitle("Amankan Aplikasi dAlarm")
-            .setMessage("Wajib aktifkan PIN atau Sidik Jari agar aplikasi tidak disalahgunakan orang lain.")
+            .setView(content)
             .setCancelable(false)
-            .setPositiveButton("Buat PIN Keamanan", null)
-            .setNegativeButton("Aktifkan Sidik Jari / Biometrik", null)
             .create()
         dialog.setCanceledOnTouchOutside(false)
         activationDialog = dialog
-        dialog.setOnShowListener {
-            val pinButton = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
-            val biometricButton = dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
-            biometricButton.isEnabled = biometricAvailable
-            biometricButton.alpha = if (biometricAvailable) 1f else 0.45f
 
-            pinButton.setOnClickListener {
-                if (activationPinDialog?.isShowing == true) return@setOnClickListener
-                activationPinDialog = appLockManager.showPinSetupDialog(this) {
-                    activationPinDialog = null
+        biometricButton.isEnabled = biometricAvailable
+        biometricButton.alpha = if (biometricAvailable) 1f else 0.45f
+
+        pinButton.setOnClickListener {
+            if (activationPinDialog?.isShowing == true) return@setOnClickListener
+            activationPinDialog = appLockManager.showPinSetupDialog(this) {
+                activationPinDialog = null
+                if (!isFinishing && !isDestroyed) {
+                    if (activationDialog?.isShowing == true) activationDialog?.dismiss()
+                    activationDialog = null
+                    onActivated()
+                }
+            }
+        }
+
+        biometricButton.setOnClickListener {
+            if (!AppLockManager.isBiometricAvailable(this)) {
+                biometricButton.isEnabled = false
+                biometricButton.alpha = 0.45f
+                Toast.makeText(
+                    this,
+                    "Sidik jari / biometrik tidak tersedia di perangkat ini. Buat PIN keamanan.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnClickListener
+            }
+            AppLockManager.showBiometricPrompt(
+                activity = this,
+                onSuccess = {
                     if (!isFinishing && !isDestroyed) {
+                        appLockManager.enableBiometric()
                         if (activationDialog?.isShowing == true) activationDialog?.dismiss()
                         activationDialog = null
                         onActivated()
                     }
-                }
-            }
-
-            biometricButton.setOnClickListener {
-                if (!AppLockManager.isBiometricAvailable(this)) {
-                    biometricButton.isEnabled = false
-                    biometricButton.alpha = 0.45f
-                    Toast.makeText(
-                        this,
-                        "Sidik jari / biometrik tidak tersedia di perangkat ini. Buat PIN keamanan.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@setOnClickListener
-                }
-                AppLockManager.showBiometricPrompt(
-                    activity = this,
-                    onSuccess = {
-                        if (!isFinishing && !isDestroyed) {
-                            appLockManager.enableBiometric()
-                            if (activationDialog?.isShowing == true) activationDialog?.dismiss()
-                            activationDialog = null
-                            onActivated()
-                        }
-                    },
-                    onError = { _, errorMessage ->
-                        if (!isFinishing && !isDestroyed) {
-                            Toast.makeText(
-                                this,
-                                "Verifikasi biometrik belum berhasil: $errorMessage",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
+                },
+                onError = { _, errorMessage ->
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(
+                            this,
+                            "Verifikasi biometrik belum berhasil: $errorMessage",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
-                )
-            }
+                }
+            )
         }
+
         dialog.show()
+        AppLockManager.styleCardDialog(dialog)
     }
 
     private fun input(id: Int): String =
@@ -1122,7 +1265,13 @@ class RegisterActivity : AppCompatActivity() {
         private const val FIELD_ADMIN_WA = "adminWa"
         private const val ADMIN_WA_TIMEOUT_SECONDS = 3L
         private const val TOKEN_REQUEST_HEADER = "[PENGAJUAN TOKEN dAlarm]"
-        private const val DEFAULT_RT_ID = "rt_01"
+        private const val PAYLOAD_PREFIX = "DALARM1:"
+        private const val FIRESTORE_PENDING_REGISTRATIONS_COLLECTION = "pending_registrations"
+        private const val FIRESTORE_TIMEOUT_SECONDS = 8L
+        private const val FIELD_CREATED_AT = "createdAt"
+        private const val REGISTRATION_CODE_LENGTH = 8
+        private const val REGISTRATION_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        private const val MAX_REGISTRATION_CODE_ATTEMPTS = 5
         private const val CAMERA_CACHE_DIR = "camera"
         private const val KEY_CURRENT_PHOTO_PATH = "current_photo_path"
         private const val KEY_CURRENT_PHOTO_MIRRORED = "current_photo_mirrored"

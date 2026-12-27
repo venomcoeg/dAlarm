@@ -29,7 +29,6 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.firebase.FirebaseApp
 import com.venomcoeg.dalarm.alarm.NotificationHelper
 import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.InfoRepository
@@ -44,6 +43,7 @@ import com.venomcoeg.dalarm.model.UserProfile
 import com.venomcoeg.dalarm.model.WargaCrosscheck
 import com.venomcoeg.dalarm.util.AppLockManager
 import com.venomcoeg.dalarm.util.AppSessionTracker
+import com.venomcoeg.dalarm.util.FirebaseBootstrap
 import com.venomcoeg.dalarm.util.OneShotLocation
 import com.venomcoeg.dalarm.util.PoweredByFooter
 import com.venomcoeg.dalarm.util.SecurityGuard
@@ -517,8 +517,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupHeader() {
+        val rtLabel = profile.rtId.removePrefix("rt_").ifBlank { "—" }
         findViewById<TextView>(R.id.profileHeader).text =
-            "RT ${profile.rtId.removePrefix("rt_")}  ·  ${profile.namaLengkap}\n" +
+            "RT $rtLabel  ·  ${profile.namaLengkap}\n" +
             "Group ID: ${profile.effectiveGroupId}"
         findViewById<MaterialButton>(R.id.headerMenuButton).setOnClickListener { anchor ->
             PopupMenu(this, anchor).apply {
@@ -576,11 +577,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun isFirebaseConfigured(): Boolean = try {
-        FirebaseApp.getApps(this).isNotEmpty()
-    } catch (_: Exception) {
-        false
-    }
+    private fun isFirebaseConfigured(): Boolean = FirebaseBootstrap.isConfigured(this)
 
     private fun setupHistory() {
         homePanel = findViewById(R.id.homePanel)

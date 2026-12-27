@@ -15,11 +15,11 @@ import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.google.firebase.FirebaseApp
 import com.venomcoeg.dalarm.alarm.NotificationHelper
 import com.venomcoeg.dalarm.data.AuthRepository
 import com.venomcoeg.dalarm.data.InfoRepository
 import com.venomcoeg.dalarm.model.InfoItem
+import com.venomcoeg.dalarm.util.FirebaseBootstrap
 import com.venomcoeg.dalarm.util.SecurityGuard
 import java.util.Locale
 
@@ -177,11 +177,7 @@ class InfoComposerActivity : AppCompatActivity() {
         }
     }
 
-    private fun isFirebaseConfigured(): Boolean = try {
-        FirebaseApp.getApps(this).isNotEmpty()
-    } catch (_: Exception) {
-        false
-    }
+    private fun isFirebaseConfigured(): Boolean = FirebaseBootstrap.isConfigured(this)
 
     private fun applySystemBarInsets(root: View) {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->

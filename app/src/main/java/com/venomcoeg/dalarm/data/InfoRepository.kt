@@ -1,9 +1,10 @@
 package com.venomcoeg.dalarm.data
 
 import android.content.Context
-import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.venomcoeg.dalarm.model.InfoItem
+import com.venomcoeg.dalarm.util.FirebaseBootstrap
+import com.venomcoeg.dalarm.util.RtIdNormalizer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -19,6 +20,7 @@ class InfoRepository(context: Context) {
         val item = info.copy(
             id = info.id.ifBlank { UUID.randomUUID().toString() },
             groupId = cleanGroup,
+            rtId = RtIdNormalizer.normalize(info.rtId),
             waktuKirim = info.waktuKirim.takeIf { it > 0L } ?: System.currentTimeMillis()
         )
 
@@ -141,7 +143,7 @@ class InfoRepository(context: Context) {
         pengirimUid = optString("pengirimUid"),
         pengirimNama = optString("pengirimNama"),
         nomorRumahBlok = optString("nomorRumahBlok"),
-        rtId = optString("rtId", "rt_01"),
+        rtId = RtIdNormalizer.normalize(optString("rtId")),
         waktuKirim = optLong("waktuKirim", 0L)
     )
 
@@ -154,17 +156,11 @@ class InfoRepository(context: Context) {
         pengirimUid = data["pengirimUid"] as? String ?: "",
         pengirimNama = data["pengirimNama"] as? String ?: "",
         nomorRumahBlok = data["nomorRumahBlok"] as? String ?: "",
-        rtId = data["rtId"] as? String ?: "rt_01",
+        rtId = RtIdNormalizer.normalize(data["rtId"] as? String),
         waktuKirim = (data["waktuKirim"] as? Number)?.toLong() ?: 0L
     )
 
-    private fun isFirebaseReady(): Boolean = try {
-        FirebaseApp.getApps(appContext).isNotEmpty().also {
-            if (it) FirebaseFirestore.getInstance()
-        }
-    } catch (_: Exception) {
-        false
-    }
+    private fun isFirebaseReady(): Boolean = FirebaseBootstrap.isFirestoreReady(appContext)
 
     private companion object {
         const val LOCAL_INFO = "dalarm_local_info"

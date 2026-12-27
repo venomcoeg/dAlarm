@@ -1,22 +1,27 @@
 package com.venomcoeg.dalarm.util
 
 import android.content.Context
-import android.content.DialogInterface
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.venomcoeg.dalarm.R
 import java.security.MessageDigest
 import java.security.SecureRandom
+import kotlin.math.min
 
 /**
  * Mandatory app lock used after registration and whenever dAlarm is reopened.
@@ -90,48 +95,50 @@ class AppLockManager(context: Context) {
         onSuccess: () -> Unit
     ): AlertDialog {
         val content = LayoutInflater.from(activity).inflate(R.layout.dialog_app_lock_pin, null)
+        val titleView = content.findViewById<TextView>(R.id.appLockDialogTitle)
+        val messageView = content.findViewById<TextView>(R.id.appLockDialogMessage)
         val pinLayout = content.findViewById<TextInputLayout>(R.id.appLockPinLayout)
         val pinInput = content.findViewById<TextInputEditText>(R.id.appLockPinInput)
         val confirmLayout = content.findViewById<TextInputLayout>(R.id.appLockConfirmLayout)
         val confirmInput = content.findViewById<TextInputEditText>(R.id.appLockConfirmInput)
+        val actionButton = content.findViewById<MaterialButton>(R.id.appLockActionButton)
+        titleView.text = title
+        messageView.text = message
         pinLayout.hint = "PIN 4–6 digit"
         confirmLayout.visibility = View.VISIBLE
         confirmLayout.hint = "Ulangi PIN"
+        actionButton.text = "Simpan PIN"
 
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(title)
-            .setMessage(message)
             .setView(content)
-            .setPositiveButton("Simpan PIN", null)
             .setCancelable(false)
             .create()
         dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnShowListener {
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                val pin = pinInput.text?.toString().orEmpty()
-                val confirmation = confirmInput.text?.toString().orEmpty()
-                pinLayout.error = null
-                confirmLayout.error = null
-                when {
-                    !PIN_PATTERN.matches(pin) -> {
-                        pinLayout.error = "PIN harus 4–6 digit angka."
-                        pinInput.requestFocus()
-                    }
-                    pin != confirmation -> {
-                        confirmLayout.error = "Konfirmasi PIN tidak sama."
-                        confirmInput.requestFocus()
-                    }
-                    !enablePin(pin) -> {
-                        pinLayout.error = "PIN gagal disimpan. Coba lagi."
-                    }
-                    else -> {
-                        dialog.dismiss()
-                        onSuccess()
-                    }
+        actionButton.setOnClickListener {
+            val pin = pinInput.text?.toString().orEmpty()
+            val confirmation = confirmInput.text?.toString().orEmpty()
+            pinLayout.error = null
+            confirmLayout.error = null
+            when {
+                !PIN_PATTERN.matches(pin) -> {
+                    pinLayout.error = "PIN harus 4–6 digit angka."
+                    pinInput.requestFocus()
+                }
+                pin != confirmation -> {
+                    confirmLayout.error = "Konfirmasi PIN tidak sama."
+                    confirmInput.requestFocus()
+                }
+                !enablePin(pin) -> {
+                    pinLayout.error = "PIN gagal disimpan. Coba lagi."
+                }
+                else -> {
+                    dialog.dismiss()
+                    onSuccess()
                 }
             }
         }
         dialog.show()
+        styleCardDialog(dialog)
         return dialog
     }
 
@@ -146,19 +153,22 @@ class AppLockManager(context: Context) {
         onSuccess: () -> Unit
     ): AlertDialog {
         val content = LayoutInflater.from(activity).inflate(R.layout.dialog_app_lock_pin, null)
+        val titleView = content.findViewById<TextView>(R.id.appLockDialogTitle)
+        val messageView = content.findViewById<TextView>(R.id.appLockDialogMessage)
         val pinLayout = content.findViewById<TextInputLayout>(R.id.appLockPinLayout)
         val pinInput = content.findViewById<TextInputEditText>(R.id.appLockPinInput)
         val confirmLayout = content.findViewById<TextInputLayout>(R.id.appLockConfirmLayout)
+        val actionButton = content.findViewById<MaterialButton>(R.id.appLockActionButton)
+        titleView.text = title
+        messageView.text = message
         confirmLayout.visibility = View.GONE
         pinLayout.hint = "PIN (4–6 digit)"
+        actionButton.text = "Buka"
         pinInput.imeOptions = EditorInfo.IME_ACTION_DONE
         pinInput.setImeActionLabel("Buka", EditorInfo.IME_ACTION_DONE)
 
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle(title)
-            .setMessage(message)
             .setView(content)
-            .setPositiveButton("Buka", null)
             .setCancelable(false)
             .create()
         dialog.setCanceledOnTouchOutside(false)
@@ -183,18 +193,17 @@ class AppLockManager(context: Context) {
             }
         }
 
-        dialog.setOnShowListener {
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { submit() }
-            pinInput.setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_DONE) {
-                    submit()
-                    true
-                } else {
-                    false
-                }
+        actionButton.setOnClickListener { submit() }
+        pinInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submit()
+                true
+            } else {
+                false
             }
         }
         dialog.show()
+        styleCardDialog(dialog)
         pinInput.requestFocus()
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         return dialog
@@ -222,6 +231,19 @@ class AppLockManager(context: Context) {
         private const val KEY_PIN_HASH = "pinHash"
         private const val KEY_PIN_SALT = "pinSalt"
         val PIN_PATTERN = Regex("^[0-9]{4,6}$")
+
+        /** Applies the shared dark rounded card window style to custom-view dialogs. */
+        fun styleCardDialog(dialog: AlertDialog) {
+            val window = dialog.window ?: return
+            val metrics = dialog.context.resources.displayMetrics
+            val desiredWidth = (metrics.widthPixels * 0.92f).toInt()
+            val maxWidth = (440f * metrics.density).toInt()
+            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window.setLayout(
+                min(desiredWidth, maxWidth),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
 
         /** True when strong biometric or device credential authentication is usable. */
         fun isBiometricAvailable(context: Context): Boolean = try {

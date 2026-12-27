@@ -1,11 +1,13 @@
 package com.venomcoeg.dalarm.data
 
 import android.content.Context
-import com.google.firebase.FirebaseApp
+import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.venomcoeg.dalarm.model.UserProfile
 import com.venomcoeg.dalarm.model.WargaCrosscheck
+import com.venomcoeg.dalarm.util.FirebaseBootstrap
+import com.venomcoeg.dalarm.util.RtIdNormalizer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Date
@@ -50,7 +52,7 @@ class WargaCrosscheckRepository(context: Context) {
             alamat = sanitizeText(incoming.alamat, 220),
             wilayah = sanitizeText(incoming.wilayah, 120).ifBlank { "Belum disebutkan" },
             kode = sanitizeText(incoming.kode, 60),
-            rtId = sanitizeText(incoming.rtId, 20).lowercase(Locale.ROOT),
+            rtId = RtIdNormalizer.normalize(incoming.rtId),
             id = sanitizeText(incoming.id, 120),
             response = "",
             respondedAt = 0L,
@@ -70,7 +72,7 @@ class WargaCrosscheckRepository(context: Context) {
                 alamat = clean.alamat.ifBlank { old.alamat },
                 wilayah = clean.wilayah.ifBlank { old.wilayah },
                 kode = clean.kode.ifBlank { old.kode },
-                rtId = clean.rtId.ifBlank { old.rtId },
+                rtId = clean.rtId.ifBlank { RtIdNormalizer.normalize(old.rtId) },
                 createdAt = if (old.createdAt > 0L) old.createdAt else clean.createdAt.takeIf { it > 0L } ?: now,
                 source = if (old.source.isNotBlank()) old.source else clean.source
             )
@@ -113,12 +115,7 @@ class WargaCrosscheckRepository(context: Context) {
      * `warga_baru` milik RT pengguna, hanya bila Firebase sudah dikonfigurasi.
      */
     fun syncFromFirestore(profile: UserProfile, onNew: (List<WargaCrosscheck>) -> Unit) {
-        val available = try {
-            FirebaseApp.getApps(appContext).isNotEmpty()
-        } catch (_: Exception) {
-            false
-        }
-        if (!available) return
+        if (!FirebaseBootstrap.isFirestoreReady(appContext)) return
         try {
             FirebaseFirestore.getInstance()
                 .collection(COLLECTION_GROUPS)
@@ -130,7 +127,7 @@ class WargaCrosscheckRepository(context: Context) {
                     val newItems = mutableListOf<WargaCrosscheck>()
                     for (document in snapshot.documents) {
                         val raw = document.data ?: continue
-                        val rtId = valueString(raw["rtId"]).trim()
+                        val rtId = RtIdNormalizer.normalize(valueString(raw["rtId"]))
                         val docGroupId = valueString(raw["groupId"]).trim()
                         if (docGroupId.isNotBlank() &&
                             !docGroupId.equals(profile.effectiveGroupId, ignoreCase = true)
@@ -141,7 +138,7 @@ class WargaCrosscheckRepository(context: Context) {
                         raw.forEach { (key, value) ->
                             if (value != null) fields[key] = valueString(value)
                         }
-                        fields["rtId"] = rtId.ifBlank { profile.rtId }
+                        fields["rtId"] = rtId.ifBlank { RtIdNormalizer.normalize(profile.rtId) }
                         fields["id"] = document.id
                         val parsed = WargaCrosscheckParser.fromKeyValues(fields, "firestore")
                             ?: continue
@@ -150,8 +147,9 @@ class WargaCrosscheckRepository(context: Context) {
                     }
                     if (newItems.isNotEmpty()) onNew(newItems)
                 }
-        } catch (_: Exception) {
-            // Firebase opsional; kegagalan tidak boleh mengganggu alur lokal.
+        } catch (error: Exception) {
+            // Firebase opsional; kegagalan tidak boleh mengganggu alur lokal, tetapi tetap dicatat.
+            Log.w("WargaCrosscheckRepository", "Sinkronisasi warga_baru dari Firestore gagal.", error)
         }
     }
 
@@ -206,7 +204,7 @@ class WargaCrosscheckRepository(context: Context) {
             alamat = alamat,
             wilayah = obj.optString("wilayah").trim(),
             kode = obj.optString("kode").trim(),
-            rtId = obj.optString("rtId").trim(),
+            rtId = RtIdNormalizer.normalize(obj.optString("rtId")),
             createdAt = obj.optLong("createdAt", 0L),
             response = obj.optString("response").trim(),
             respondedAt = obj.optLong("respondedAt", 0L),

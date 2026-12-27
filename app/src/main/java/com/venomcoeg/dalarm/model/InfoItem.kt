@@ -13,6 +13,6 @@ data class InfoItem(
     val pengirimUid: String = "",
     val pengirimNama: String = "",
     val nomorRumahBlok: String = "",
-    val rtId: String = "rt_01",
+    val rtId: String = "",
     val waktuKirim: Long = 0L
 )

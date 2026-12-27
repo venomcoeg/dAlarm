@@ -68,7 +68,7 @@ firebase/SETUP_FIREBASE.md   Panduan Firebase Bahasa Indonesia
 4. Deploy Firestore Rules dan Cloud Function dari folder `firebase/`. Langkah lengkap ada di **[firebase/SETUP_FIREBASE.md](firebase/SETUP_FIREBASE.md)**.
 5. Pengurus RT tidak dapat menaikkan peran akunnya sendiri. Daftarkan akun sebagai warga, lalu admin proyek yang tepercaya menetapkan `role: "pengurus_rt"` setelah verifikasi.
 
-Backend mengirim **data-only FCM** dengan Android `priority: high` ke topic RT, misalnya `rt_01`. Firebase Admin SDK memakai nama topic `rt_01` (pada protokol FCM ditujukan ke `/topics/rt_01`). Jangan menambahkan payload `notification` biasa untuk jalur AlarmActivity.
+Backend mengirim **data-only FCM** dengan Android `priority: high` ke topic RT, misalnya `rt_06`. Firebase Admin SDK memakai nama topic `rt_06` (pada protokol FCM ditujukan ke `/topics/rt_06`). Jangan menambahkan payload `notification` biasa untuk jalur AlarmActivity.
 
 ## Branding logo
 

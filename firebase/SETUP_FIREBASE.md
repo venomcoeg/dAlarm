@@ -54,7 +54,7 @@ Aturan juga memastikan warga hanya membaca laporan dengan `rtId` miliknya, lapor
 
 ## 5. Cara alarm dikirim
 
-Saat dokumen baru ditulis ke `reports/{reportId}`, Cloud Function mengirim **FCM data-only** ke topic RT. Firebase Admin SDK menerima nama topic `rt_01`; FCM mengirimkannya pada topic `/topics/rt_01`. Pesan berisi data string seperti berikut (tidak ada field `notification`):
+Saat dokumen baru ditulis ke `reports/{reportId}`, Cloud Function mengirim **FCM data-only** ke topic RT. Firebase Admin SDK menerima nama topic `rt_06`; FCM mengirimkannya pada topic `/topics/rt_06`. Pesan berisi data string seperti berikut (tidak ada field `notification`):
 
 ```json
 {
@@ -62,7 +62,7 @@ Saat dokumen baru ditulis ke `reports/{reportId}`, Cloud Function mengirim **FCM
   "kategori": "pencurian",
   "pelaporNama": "Warga Contoh",
   "nomorRumahBlok": "A-01",
-  "rtId": "rt_01",
+  "rtId": "rt_06",
   "waktuKejadian": "21:15",
   "judulRingkas": "Pencurian: Motor",
   "detailIsi": "Motor hilang di depan rumah",
@@ -76,5 +76,5 @@ Function menyetel `android.priority` ke `high` agar handler Android dapat dipang
 
 - Jangan memasukkan kredensial Admin SDK/service-account ke APK atau repositori publik.
 - Jangan membuka Firestore ke `allow read, write: if true`.
-- Pastikan `rtId` yang dipakai akun konsisten, misalnya `rt_01`.
+- Pastikan `rtId` yang dipakai akun konsisten, misalnya `rt_06`.
 - Android menerima payload FCM, tetapi hanya proyek backend RT yang dapat menerbitkan function tersebut.

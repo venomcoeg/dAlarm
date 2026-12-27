@@ -1,9 +1,10 @@
 package com.venomcoeg.dalarm.data
 
 import android.content.Context
-import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.venomcoeg.dalarm.model.ReportItem
+import com.venomcoeg.dalarm.util.FirebaseBootstrap
+import com.venomcoeg.dalarm.util.RtIdNormalizer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -19,6 +20,7 @@ class ReportRepository(context: Context) {
         val reportWithId = report.copy(
             id = report.id.ifBlank { UUID.randomUUID().toString() },
             groupId = cleanGroup,
+            rtId = RtIdNormalizer.normalize(report.rtId),
             timestamp = report.timestamp.takeIf { it > 0L } ?: System.currentTimeMillis()
         )
 
@@ -120,7 +122,7 @@ class ReportRepository(context: Context) {
         pelaporUid = optString("pelaporUid"),
         pelaporNama = optString("pelaporNama"),
         nomorRumahBlok = optString("nomorRumahBlok"),
-        rtId = optString("rtId", "rt_01"),
+        rtId = RtIdNormalizer.normalize(optString("rtId")),
         groupId = optString("groupId", ""),
         kategori = optString("kategori", "info"),
         criterion = optString("criterion", ""),
@@ -140,7 +142,7 @@ class ReportRepository(context: Context) {
         pelaporUid = data["pelaporUid"] as? String ?: "",
         pelaporNama = data["pelaporNama"] as? String ?: "",
         nomorRumahBlok = data["nomorRumahBlok"] as? String ?: "",
-        rtId = data["rtId"] as? String ?: "rt_01",
+        rtId = RtIdNormalizer.normalize(data["rtId"] as? String),
         groupId = data["groupId"] as? String ?: "",
         kategori = data["kategori"] as? String ?: "info",
         criterion = data["criterion"] as? String ?: "",
@@ -152,13 +154,7 @@ class ReportRepository(context: Context) {
         longitude = (data["longitude"] as? Number)?.toDouble()
     )
 
-    private fun isFirebaseReady(): Boolean = try {
-        FirebaseApp.getApps(appContext).isNotEmpty().also {
-            if (it) FirebaseFirestore.getInstance()
-        }
-    } catch (_: Exception) {
-        false
-    }
+    private fun isFirebaseReady(): Boolean = FirebaseBootstrap.isFirestoreReady(appContext)
 
     private companion object {
         const val LOCAL_REPORTS = "dalarm_local_reports"
