@@ -379,22 +379,42 @@
             app:backgroundTint="?attr/colorPrimary"
             app:cornerRadius="12dp" />
 
-        <TextView
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/sendToAdminButton"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Token Registrasi"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="12dp"
+            android:ellipsize="none"
+            android:maxLines="2"
+            android:minHeight="48dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
+            android:text="Kirim ke Admin (via WhatsApp)"
+            android:textAllCaps="false"
+            android:textColor="@color/whatsapp_green"
+            android:textSize="15sp"
+            app:backgroundTint="?attr/colorSurface"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/whatsapp_green" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="Minta token ke Admin/Ketua RT untuk mengaktifkan pendaftaran di perangkat ini."
+            android:layout_marginTop="8dp"
+            android:lineSpacingExtra="2dp"
+            android:text="Sudah dapat balasan dari Admin? Tempel Group ID &amp; Token di bawah lalu tekan Setuju."
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="Token Registrasi"
+            android:textColor="?attr/colorOnSurface"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -513,38 +533,20 @@
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/sendToAdminButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:minHeight="48dp"
-            android:text="Kirim ke Admin"
-            android:textColor="@android:color/white"
-            android:textSize="15sp"
-            app:backgroundTint="@color/whatsapp_green"
-            app:cornerRadius="12dp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="Belum punya token? Isi data, ambil foto kamera, lalu tekan Kirim ke Admin."
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="13sp" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/registerButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="18dp"
             android:minHeight="48dp"
             android:paddingTop="12dp"
             android:paddingBottom="12dp"
             android:ellipsize="none"
             android:maxLines="2"
-            android:text="Daftar"
+            android:text="Setuju"
+            android:textAllCaps="false"
             android:textColor="@color/app_on_accent"
             android:textSize="17sp"
+            android:textStyle="bold"
             app:backgroundTint="?attr/colorPrimary"
             app:cornerRadius="12dp" />
 
