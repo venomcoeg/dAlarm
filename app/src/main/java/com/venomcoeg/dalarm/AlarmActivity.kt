@@ -126,9 +126,13 @@ class AlarmActivity : AppCompatActivity() {
             ?.lowercase(Locale.ROOT)
             ?: NotificationHelper.CATEGORY_INFO
         val (label, background, badgeColor, foreground) = categoryAppearance(reportCategory)
+        val criterion = source.getStringExtra(NotificationHelper.EXTRA_CRITERION)
+            .orEmpty()
+            .trim()
+        val badgeText = criterion.ifBlank { label }.uppercase(Locale.ROOT)
         findViewById<ScrollView>(R.id.alarmRoot).setBackgroundColor(background)
         findViewById<TextView>(R.id.alarmCategoryBadge).apply {
-            text = label.uppercase(Locale.getDefault())
+            text = badgeText
             this.background = GradientDrawable().apply {
                 cornerRadius = 40f
                 setColor(badgeColor)
@@ -152,7 +156,8 @@ class AlarmActivity : AppCompatActivity() {
             ?.trim()
             ?.toDoubleOrNull()
 
-        findViewById<TextView>(R.id.alarmTitle).text = title.ifBlank { label }
+        findViewById<TextView>(R.id.alarmTitle).text = criterion.ifBlank { title.ifBlank { label } }
+            .uppercase(Locale.ROOT)
         findViewById<TextView>(R.id.alarmReporter).text = reporter.ifBlank { "Warga" }
         findViewById<TextView>(R.id.alarmReporterHouse).text = buildString {
             append(NotificationHelper.blockLabel(house))
@@ -213,41 +218,26 @@ class AlarmActivity : AppCompatActivity() {
         }
     }
 
-    private fun categoryAppearance(category: String): CategoryAppearance = when (category) {
-        NotificationHelper.CATEGORY_THEFT -> CategoryAppearance(
-            "Pencurian",
+    private fun categoryAppearance(category: String): CategoryAppearance = if (NotificationHelper.isUrgentCategory(category)) {
+        CategoryAppearance(
+            "DARURAT",
             Color.rgb(112, 0, 0),
-            Color.rgb(139, 0, 0),
+            Color.rgb(220, 38, 38),
             Color.WHITE
         )
-        NotificationHelper.CATEGORY_HELP -> CategoryAppearance(
-            "Pertolongan",
-            Color.rgb(150, 48, 14),
-            Color.rgb(230, 74, 25),
-            Color.WHITE
-        )
-        NotificationHelper.CATEGORY_WARNING -> CategoryAppearance(
-            "Waspada",
-            Color.rgb(116, 79, 0),
-            Color.rgb(249, 168, 37),
-            Color.rgb(48, 38, 0)
-        )
-        NotificationHelper.CATEGORY_GATHERING -> CategoryAppearance(
-            "Kumpulan",
-            Color.rgb(18, 76, 132),
-            Color.rgb(25, 118, 210),
-            Color.WHITE
-        )
-        else -> CategoryAppearance(
-            "Info",
-            Color.rgb(42, 83, 48),
-            Color.rgb(96, 125, 95),
+    } else {
+        CategoryAppearance(
+            "INFO",
+            Color.rgb(15, 23, 42),
+            Color.rgb(59, 130, 246),
             Color.WHITE
         )
     }
 
     private fun startAlarmFeedback() {
         feedbackStopped = false
+        // Hanya Pencurian & Pertolongan yang boleh membunyikan sirene/getar alarm.
+        if (!isUrgentCategory()) return
         val soundUri = NotificationHelper.soundUri(this, reportCategory)
         if (soundUri != null) {
             activeRingtone = RingtoneManager.getRingtone(this, soundUri)?.apply {
@@ -325,10 +315,7 @@ class AlarmActivity : AppCompatActivity() {
         preferences.edit().putString(KEY_ACKS, entries.toString()).apply()
     }
 
-    private fun isUrgentCategory(): Boolean =
-        reportCategory == NotificationHelper.CATEGORY_THEFT ||
-            reportCategory == NotificationHelper.CATEGORY_HELP ||
-            reportCategory == NotificationHelper.CATEGORY_WARNING
+    private fun isUrgentCategory(): Boolean = NotificationHelper.isUrgentCategory(reportCategory)
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)

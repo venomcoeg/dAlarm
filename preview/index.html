@@ -98,7 +98,7 @@
 <body>
 <main>
   <header>
-    <div class="brand"><img class="brand-logo" src="logo_dalarm.png" alt="Logo dAlarm"><div><h1>dAlarm</h1><div class="profile">RT 01 · Warga Demo</div></div></div>
+    <div class="brand"><img class="brand-logo" src="logo_dalarm.png" alt="Logo dAlarm"><div><h1>dAlarm</h1><div class="profile">RT 01 · Warga</div></div></div>
     <div class="header-actions"><span class="stage">TAHAP 8</span><button id="openSecurity" class="logout" type="button">Keamanan</button><button id="openAbout" class="logout" type="button">Tentang</button><button id="logout" class="logout" type="button">Keluar</button></div>
   </header>
   <div class="build">✓ &nbsp; Tahap 8 — Branding resmi, About Developer read-only, Apache-2.0</div>
@@ -208,7 +208,7 @@
     <span id="alarmOverlayBadge" class="alarm-badge">PENCURIAN</span>
     <div class="alarm-card">
       <h2 id="alarmOverlayTitle">Laporan Darurat</h2>
-      <div id="alarmOverlayMeta" class="alarm-meta">Warga Demo · Rumah/Blok A-01 · Kejadian: 14:30</div>
+      <div id="alarmOverlayMeta" class="alarm-meta">Warga · Rumah/Blok A-01 · Kejadian: 14:30</div>
       <div id="alarmOverlayDetail" class="alarm-detail">Tes simulasi alarm.</div>
     </div>
     <div id="alarmCountdown" class="alarm-countdown">Auto-Timeout: 45d</div>
@@ -274,7 +274,7 @@
     overlay.className = `alarm-overlay open ${category}`;
     document.querySelector('#alarmOverlayBadge').textContent = categoryNames[category].toUpperCase();
     document.querySelector('#alarmOverlayTitle').textContent = category === 'pencurian' || category === 'pertolongan' ? 'Laporan Darurat' : categoryNames[category];
-    document.querySelector('#alarmOverlayMeta').textContent = `Warga Demo · Rumah/Blok A-01 · Kejadian: ${nowTime()} · RT 01`;
+    document.querySelector('#alarmOverlayMeta').textContent = `Warga · Rumah/Blok A-01 · Kejadian: ${nowTime()} · RT 01`;
     document.querySelector('#alarmOverlayDetail').textContent = category === 'pencurian'
       ? 'Tes alarm warga: mohon periksa informasi di sekitar Anda.'
       : category === 'pertolongan'
@@ -477,7 +477,7 @@
     } else {
       title = values.title; detail = values.detail;
     }
-    return { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), category:activeCategory, title, detail, time:eventTime, name:'Warga Demo', house:'A-01', rt:'rt_01', timestamp:Date.now() };
+    return { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), category:activeCategory, title, detail, time:eventTime, name:'Warga', house:'A-01', rt:'rt_01', timestamp:Date.now() };
   }
 
   function renderReports() {
@@ -532,7 +532,7 @@
   document.querySelector('#historyTab').addEventListener('click', () => changeTab('history'));
   document.querySelector('#categoryFilter').addEventListener('change', renderReports);
   document.querySelector('#refresh').addEventListener('click', () => { reports = readReports(); renderReports(); showToast('Riwayat simulasi dimuat ulang.'); });
-  document.querySelector('#logout').addEventListener('click', () => showToast('Sesi preview demo berakhir.'));
+  document.querySelector('#logout').addEventListener('click', () => showToast('Sesi preview berakhir.'));
   document.querySelector('#simulateAlarm').addEventListener('click', () => startAlarmSimulation(document.querySelector('#alarmCategoryPick').value));
   document.querySelector('#stopAlarmPreview').addEventListener('click', () => stopAlarmSimulation('Alarm dimatikan. Notifikasi tetap di status bar simulasi.'));
   document.querySelector('#confirmAlarmPreview').addEventListener('click', () => {

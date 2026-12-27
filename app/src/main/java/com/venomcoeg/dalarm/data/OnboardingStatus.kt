@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 object OnboardingStatus {
     private const val PREFERENCES = "dalarm_onboarding"
     private const val KEY_COMPLETED = "onboarding_completed"
+    private const val KEY_EMERGENCY_PERMISSIONS_DONE = "onboarding_permissions_done"
     private const val KEY_AUTOSTART_ACKNOWLEDGED = "autostart_acknowledged"
     private const val KEY_SNAPSHOT_SAVED = "permission_snapshot_saved"
     private const val KEY_NOTIFICATIONS = "snapshot_notifications"
@@ -23,6 +24,14 @@ object OnboardingStatus {
 
     fun markCompleted(context: Context) {
         preferences(context).edit().putBoolean(KEY_COMPLETED, true).apply()
+    }
+
+    /** Satu kali tampil tepat setelah aktivasi Group ID + Key ID berhasil. */
+    fun isEmergencyPermissionsDone(context: Context): Boolean =
+        preferences(context).getBoolean(KEY_EMERGENCY_PERMISSIONS_DONE, false)
+
+    fun markEmergencyPermissionsDone(context: Context) {
+        preferences(context).edit().putBoolean(KEY_EMERGENCY_PERMISSIONS_DONE, true).apply()
     }
 
     fun isAutostartAcknowledged(context: Context): Boolean =

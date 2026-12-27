@@ -55,4 +55,6 @@
 -keep class com.venomcoeg.dalarm.data.UserSessionManager { *; }
 -keep class com.venomcoeg.dalarm.data.AuthRepository { *; }
 -keep class com.venomcoeg.dalarm.data.ReportRepository { *; }
+-keep class com.venomcoeg.dalarm.data.WargaCrosscheckParser { *; }
+-keep class com.venomcoeg.dalarm.data.WargaCrosscheckRepository { *; }
 -keep class com.venomcoeg.dalarm.SecurityGateViewModel { *; }

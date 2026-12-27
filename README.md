@@ -40,6 +40,7 @@ dAlarm tidak menjalankan background service/foreground service 24 jam, tidak mel
 - Onboarding izin notifikasi, layar terkunci, optimasi baterai, dan panduan Autostart sesuai merek HP.
 - Halaman **Tentang Developer** read-only menampilkan kredit resmi dan tautan profil GitHub `venomcoeg`.
 - Cloud Function v2 mengirim laporan baru ke topic FCM RT. Firestore Rules membatasi akses berdasarkan akun dan `rtId`.
+- Crosscheck warga baru dari dAlarm Master melalui share pengumuman (`[WARGA BARU dAlarm]`), deep link `dalarm://warga-baru`, Firestore `warga_baru`, atau FCM data-only. Notifikasi santai "Apakah benar di lingkungan Anda ada warga baru?" membuka popup Nama, Alamat/Keterangan Rumah, dan RT/Wilayah dengan pilihan **Ya, Benar Kenal** atau **Tidak Kenal / Perlu Dicek**.
 
 ## Cuplikan proyek
 

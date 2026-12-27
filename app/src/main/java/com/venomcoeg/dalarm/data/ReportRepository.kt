@@ -6,15 +6,19 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.venomcoeg.dalarm.model.ReportItem
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.UUID
 
+/** Penyimpanan laporan darurat pada groups/{groupId}/alarms. */
 class ReportRepository(context: Context) {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(LOCAL_REPORTS, Context.MODE_PRIVATE)
 
-    fun saveReport(report: ReportItem, callback: (Result<ReportItem>) -> Unit) {
+    fun saveReport(groupId: String, report: ReportItem, callback: (Result<ReportItem>) -> Unit) {
+        val cleanGroup = normalizedGroupId(groupId)
         val reportWithId = report.copy(
             id = report.id.ifBlank { UUID.randomUUID().toString() },
+            groupId = cleanGroup,
             timestamp = report.timestamp.takeIf { it > 0L } ?: System.currentTimeMillis()
         )
 
@@ -26,7 +30,9 @@ class ReportRepository(context: Context) {
 
         try {
             val document = FirebaseFirestore.getInstance()
-                .collection(REPORTS_COLLECTION)
+                .collection(FIRESTORE_GROUPS)
+                .document(cleanGroup)
+                .collection(COLLECTION_ALARMS)
                 .document(reportWithId.id)
             document.set(reportWithId)
                 .addOnSuccessListener { callback(Result.success(reportWithId)) }
@@ -37,21 +43,23 @@ class ReportRepository(context: Context) {
     }
 
     /** Fetches once with Firestore get(); this deliberately does not attach a realtime listener. */
-    fun loadReports(rtId: String, callback: (Result<List<ReportItem>>) -> Unit) {
+    fun loadReports(groupId: String, callback: (Result<List<ReportItem>>) -> Unit) {
+        val cleanGroup = normalizedGroupId(groupId)
         if (!isFirebaseReady()) {
-            callback(Result.success(readLocal(rtId)))
+            callback(Result.success(readLocal(cleanGroup)))
             return
         }
 
         try {
             FirebaseFirestore.getInstance()
-                .collection(REPORTS_COLLECTION)
-                .whereEqualTo("rtId", rtId)
+                .collection(FIRESTORE_GROUPS)
+                .document(cleanGroup)
+                .collection(COLLECTION_ALARMS)
                 .get()
                 .addOnSuccessListener { snapshot ->
                     val reports = snapshot.documents.mapNotNull { document ->
                         val data = document.data ?: return@mapNotNull null
-                        reportFromMap(document.id, data)
+                        reportFromMap(document.id, data).copy(groupId = cleanGroup)
                     }.sortedByDescending { it.timestamp }
                     callback(Result.success(reports))
                 }
@@ -64,7 +72,7 @@ class ReportRepository(context: Context) {
     private fun saveLocal(report: ReportItem) {
         synchronized(LOCAL_LOCK) {
             val current = readLocal(null).toMutableList()
-            current.removeAll { it.id == report.id }
+            current.removeAll { it.id == report.id && it.groupId == report.groupId }
             current.add(report)
             val json = JSONArray()
             current.forEach { item -> json.put(item.toJson()) }
@@ -72,14 +80,14 @@ class ReportRepository(context: Context) {
         }
     }
 
-    private fun readLocal(rtId: String?): List<ReportItem> {
+    private fun readLocal(groupId: String?): List<ReportItem> {
         val raw = preferences.getString(KEY_REPORTS, null) ?: return emptyList()
         return try {
             val json = JSONArray(raw)
             buildList {
                 for (index in 0 until json.length()) {
                     val item = json.optJSONObject(index)?.toReport() ?: continue
-                    if (rtId == null || item.rtId == rtId) add(item)
+                    if (groupId == null || item.groupId == groupId) add(item)
                 }
             }.sortedByDescending { it.timestamp }
         } catch (_: Exception) {
@@ -87,13 +95,18 @@ class ReportRepository(context: Context) {
         }
     }
 
+    private fun normalizedGroupId(raw: String): String =
+        raw.trim().uppercase(Locale.ROOT).ifBlank { "UMUM000001" }
+
     private fun ReportItem.toJson() = JSONObject().apply {
         put("id", id)
         put("pelaporUid", pelaporUid)
         put("pelaporNama", pelaporNama)
         put("nomorRumahBlok", nomorRumahBlok)
         put("rtId", rtId)
+        put("groupId", groupId)
         put("kategori", kategori)
+        put("criterion", criterion)
         put("judulRingkas", judulRingkas)
         put("detailIsi", detailIsi)
         put("waktuKejadian", waktuKejadian)
@@ -108,7 +121,9 @@ class ReportRepository(context: Context) {
         pelaporNama = optString("pelaporNama"),
         nomorRumahBlok = optString("nomorRumahBlok"),
         rtId = optString("rtId", "rt_01"),
+        groupId = optString("groupId", ""),
         kategori = optString("kategori", "info"),
+        criterion = optString("criterion", ""),
         judulRingkas = optString("judulRingkas"),
         detailIsi = optString("detailIsi"),
         waktuKejadian = optString("waktuKejadian"),
@@ -126,7 +141,9 @@ class ReportRepository(context: Context) {
         pelaporNama = data["pelaporNama"] as? String ?: "",
         nomorRumahBlok = data["nomorRumahBlok"] as? String ?: "",
         rtId = data["rtId"] as? String ?: "rt_01",
+        groupId = data["groupId"] as? String ?: "",
         kategori = data["kategori"] as? String ?: "info",
+        criterion = data["criterion"] as? String ?: "",
         judulRingkas = data["judulRingkas"] as? String ?: "",
         detailIsi = data["detailIsi"] as? String ?: "",
         waktuKejadian = data["waktuKejadian"] as? String ?: "",
@@ -146,7 +163,8 @@ class ReportRepository(context: Context) {
     private companion object {
         const val LOCAL_REPORTS = "dalarm_local_reports"
         const val KEY_REPORTS = "reports_json"
-        const val REPORTS_COLLECTION = "reports"
+        const val FIRESTORE_GROUPS = "groups"
+        const val COLLECTION_ALARMS = "alarms"
         val LOCAL_LOCK = Any()
     }
 }

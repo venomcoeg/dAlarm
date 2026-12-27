@@ -8,7 +8,6 @@ import android.os.CountDownTimer
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -28,19 +28,22 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.firebase.FirebaseApp
 import com.venomcoeg.dalarm.alarm.NotificationHelper
 import com.venomcoeg.dalarm.data.AuthRepository
+import com.venomcoeg.dalarm.data.InfoRepository
 import com.venomcoeg.dalarm.data.OnboardingStatus
 import com.venomcoeg.dalarm.data.ReportRepository
 import com.venomcoeg.dalarm.data.SecurityManager
 import com.venomcoeg.dalarm.data.ThemeManager
+import com.venomcoeg.dalarm.data.WargaCrosscheckRepository
+import com.venomcoeg.dalarm.model.InfoItem
 import com.venomcoeg.dalarm.model.ReportItem
 import com.venomcoeg.dalarm.model.UserProfile
+import com.venomcoeg.dalarm.model.WargaCrosscheck
 import com.venomcoeg.dalarm.util.AppLockManager
+import com.venomcoeg.dalarm.util.AppSessionTracker
 import com.venomcoeg.dalarm.util.OneShotLocation
 import com.venomcoeg.dalarm.util.PoweredByFooter
 import com.venomcoeg.dalarm.util.SecurityGuard
@@ -52,16 +55,19 @@ import kotlin.math.ceil
 class MainActivity : AppCompatActivity() {
     private lateinit var authRepository: AuthRepository
     private lateinit var reportRepository: ReportRepository
+    private lateinit var infoRepository: InfoRepository
     private lateinit var securityManager: SecurityManager
     private lateinit var appLockManager: AppLockManager
     private lateinit var securityGateViewModel: SecurityGateViewModel
+    private lateinit var wargaCrosscheckRepository: WargaCrosscheckRepository
     private lateinit var securityLauncher: ActivityResultLauncher<Intent>
-    private lateinit var locationPermissionLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var profile: UserProfile
-    private var locationPermissionAsked = false
+    private var wargaCrosscheckDialog: AlertDialog? = null
+    private val dismissedCrosscheckIds = mutableSetOf<String>()
+    private var crosscheckFirestoreSyncStarted = false
     private var unlockedThisInstance = false
     private var mainContentInitialized = false
-    private var needsForegroundUnlock = false
+    private var observedBackgroundGeneration = 0L
     private var onboardingRecheckInProgress = false
     private var permissionWarningShowing = false
     private var appLockPromptActive = false
@@ -71,24 +77,43 @@ class MainActivity : AppCompatActivity() {
     private var pendingSecurityAction: (() -> Unit)? = null
     private var pendingSecurityCancelAction: (() -> Unit)? = null
     private lateinit var reportAdapter: ReportAdapter
-    private lateinit var categoryFilter: Spinner
+    private lateinit var infoAdapter: InfoAdapter
+    private val historyFilterButtons = mutableListOf<Pair<String, MaterialButton>>()
     private lateinit var historyStatus: TextView
+    private lateinit var infoStatus: TextView
+    private lateinit var infoReloadButton: MaterialButton
     private lateinit var historyPanel: View
+    private lateinit var infoPanel: View
     private lateinit var homePanel: View
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!SecurityGuard.verifyAppIntegrity(this)) return
+        observedBackgroundGeneration = AppSessionTracker.currentBackgroundGeneration
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!mainContentInitialized) {
+                    finish()
+                    return
+                }
+                if (pendingSecurityPurpose != null || appLockPromptActive) return
+                val nav = findViewById<BottomNavigationView>(R.id.bottomNavigation)
+                if (nav.selectedItemId != R.id.navigation_home) {
+                    nav.selectedItemId = R.id.navigation_home
+                } else {
+                    finishAffinity()
+                }
+            }
+        })
         securityLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             handleSecurityResult(result.resultCode)
         }
-        locationPermissionLauncher = registerForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions()
-        ) { _ -> }
         authRepository = AuthRepository(this)
         reportRepository = ReportRepository(this)
+        infoRepository = InfoRepository(this)
         securityManager = SecurityManager(this)
         appLockManager = AppLockManager(this)
+        wargaCrosscheckRepository = WargaCrosscheckRepository(this)
         securityGateViewModel = ViewModelProvider(this)[SecurityGateViewModel::class.java]
         profile = authRepository.currentSession() ?: run {
             openLogin()
@@ -96,8 +121,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (!OnboardingStatus.isCompleted(this)) {
+            val destination = if (!OnboardingStatus.isEmergencyPermissionsDone(this)) {
+                EmergencyPermissionActivity::class.java
+            } else {
+                OnboardingChecklistActivity::class.java
+            }
             startActivity(
-                Intent(this, OnboardingChecklistActivity::class.java)
+                Intent(this, destination)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             )
             finish()
@@ -129,37 +159,65 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (onboardingRecheckInProgress) {
+        val currentGeneration = AppSessionTracker.currentBackgroundGeneration
+        val returnedFromRecheck = onboardingRecheckInProgress
+        if (returnedFromRecheck) {
             onboardingRecheckInProgress = false
-        } else if (needsForegroundUnlock && unlockedThisInstance && pendingSecurityPurpose == null &&
+        }
+        if (returnedFromRecheck) {
+            observedBackgroundGeneration = currentGeneration
+        } else if (unlockedThisInstance &&
+            currentGeneration > observedBackgroundGeneration &&
+            pendingSecurityPurpose == null &&
             !appLockPromptActive
         ) {
-            needsForegroundUnlock = false
+            // Hanya kembali setelah aplikasi benar-benar keluar ke background yang memicu lock.
+            // Perpindahan internal (Back dari menu/detail/darurat) tidak menaikkan generation.
+            observedBackgroundGeneration = currentGeneration
             if (appLockManager.isLockEnabled) {
                 securityGateViewModel.appLockUnlocked = false
                 requestAppLock(PURPOSE_FOREGROUND_APP_LOCK)
             } else if (securityManager.isPinSet()) {
                 launchSecurity(SecurityLockActivity.MODE_VERIFY, PURPOSE_FOREGROUND_UNLOCK)
             }
+        } else if (currentGeneration > observedBackgroundGeneration) {
+            observedBackgroundGeneration = currentGeneration
         }
-        if (mainContentInitialized && pendingSecurityPurpose == null) checkPermissionRevocations()
+        if (mainContentInitialized && pendingSecurityPurpose == null) {
+            checkPermissionRevocations()
+            syncWargaCrosschecksFromFirestore()
+            if (::infoPanel.isInitialized && infoPanel.visibility == View.VISIBLE) {
+                loadInfo()
+            }
+            window.decorView.post {
+                maybeShowPendingWargaCrosscheck()
+                maybeOpenPendingInfo()
+            }
+        }
     }
 
-    override fun onStop() {
-        if (unlockedThisInstance && !appLockPromptActive &&
-            (securityManager.isPinSet() || appLockManager.isLockEnabled) &&
-            pendingSecurityPurpose == null && !onboardingRecheckInProgress
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val pendingBackgroundReturn = unlockedThisInstance &&
+            AppSessionTracker.currentBackgroundGeneration > observedBackgroundGeneration
+        if (mainContentInitialized && pendingSecurityPurpose == null && !appLockPromptActive &&
+            !pendingBackgroundReturn
         ) {
-            needsForegroundUnlock = true
+            window.decorView.post {
+                maybeOpenPendingInfo()
+                maybeShowPendingWargaCrosscheck()
+            }
         }
-        super.onStop()
     }
 
     override fun onDestroy() {
         appLockPinDialog?.takeIf { it.isShowing }?.dismiss()
         appLockStatusDialog?.takeIf { it.isShowing }?.dismiss()
+        wargaCrosscheckDialog?.takeIf { it.isShowing }?.dismiss()
         appLockPinDialog = null
         appLockStatusDialog = null
+        wargaCrosscheckDialog = null
         super.onDestroy()
     }
 
@@ -289,6 +347,11 @@ class MainActivity : AppCompatActivity() {
         securityGateViewModel.appLockUnlocked = true
         if (purpose == PURPOSE_INITIAL_APP_LOCK || !mainContentInitialized) {
             completeInitialEntry()
+        } else {
+            window.decorView.post {
+                maybeShowPendingWargaCrosscheck()
+                maybeOpenPendingInfo()
+            }
         }
     }
 
@@ -300,8 +363,14 @@ class MainActivity : AppCompatActivity() {
         setupHeader()
         setupHomeActions()
         setupHistory()
+        setupInfo()
         setupNavigation()
         NotificationHelper.createNotificationChannels(this)
+        syncWargaCrosschecksFromFirestore()
+        window.decorView.post {
+            maybeShowPendingWargaCrosscheck()
+            maybeOpenPendingInfo()
+        }
     }
 
     private fun offerPinSetupIfNeeded() {
@@ -317,6 +386,93 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Nanti Saja", null)
             .show()
+    }
+
+    // -------------------------------------------------------------------------
+    // Crosscheck warga baru (data dari share/deep link/Firestore/FCM)
+    // -------------------------------------------------------------------------
+
+    private fun syncWargaCrosschecksFromFirestore() {
+        if (crosscheckFirestoreSyncStarted || !isFirebaseConfigured()) return
+        crosscheckFirestoreSyncStarted = true
+        wargaCrosscheckRepository.syncFromFirestore(profile) { newItems ->
+            if (newItems.isEmpty()) return@syncFromFirestore
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                newItems.forEach { item ->
+                    NotificationHelper.showWargaCrosscheckNotification(this, item)
+                }
+                maybeShowPendingWargaCrosscheck()
+            }
+        }
+    }
+
+    private fun maybeShowPendingWargaCrosscheck() {
+        if (!::wargaCrosscheckRepository.isInitialized) return
+        if (!mainContentInitialized || isFinishing || isDestroyed) return
+        if (pendingSecurityPurpose != null || appLockPromptActive) return
+        if (::securityManager.isInitialized && securityManager.isPinSet() &&
+            !securityGateViewModel.unlocked
+        ) return
+        if (::appLockManager.isInitialized && appLockManager.isLockEnabled &&
+            !securityGateViewModel.appLockUnlocked
+        ) return
+        val current = wargaCrosscheckDialog
+        if (current != null && current.isShowing) return
+
+        val next = wargaCrosscheckRepository.pending()
+            .filter { it.id !in dismissedCrosscheckIds }
+            .sortedByDescending { it.createdAt }
+            .firstOrNull() ?: return
+        showWargaCrosscheckDialog(next)
+    }
+
+    private fun showWargaCrosscheckDialog(warga: WargaCrosscheck) {
+        val content = layoutInflater.inflate(R.layout.dialog_warga_crosscheck, null)
+        content.findViewById<TextView>(R.id.crosscheckNama).text = warga.nama
+        content.findViewById<TextView>(R.id.crosscheckAlamat).text = warga.alamat
+        content.findViewById<TextView>(R.id.crosscheckWilayah).text =
+            warga.wilayah.ifBlank { "Belum disebutkan" }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(content)
+            .setCancelable(true)
+            .create()
+
+        var responded = false
+        fun submitResponse(response: String) {
+            responded = true
+            val updated = wargaCrosscheckRepository.respond(warga.id, response)
+            if (updated != null) {
+                NotificationHelper.cancelWargaCrosscheckNotification(this, warga.id)
+                val message = if (response == WargaCrosscheck.RESPONSE_KNOWN) {
+                    "Terima kasih. Konfirmasi \"Ya, Benar Kenal\" tersimpan."
+                } else {
+                    "Terima kasih. Konfirmasi \"Tidak Kenal / Perlu Dicek\" tersimpan."
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+            dialog.dismiss()
+        }
+
+        content.findViewById<MaterialButton>(R.id.btnCrosscheckKnown).setOnClickListener {
+            submitResponse(WargaCrosscheck.RESPONSE_KNOWN)
+        }
+        content.findViewById<MaterialButton>(R.id.btnCrosscheckUnknown).setOnClickListener {
+            submitResponse(WargaCrosscheck.RESPONSE_UNKNOWN)
+        }
+        content.findViewById<MaterialButton>(R.id.btnCrosscheckLater).setOnClickListener {
+            dismissedCrosscheckIds.add(warga.id)
+            dialog.dismiss()
+        }
+
+        dialog.setOnDismissListener {
+            if (wargaCrosscheckDialog === dialog) wargaCrosscheckDialog = null
+            if (!responded) dismissedCrosscheckIds.add(warga.id)
+            window.decorView.post { maybeShowPendingWargaCrosscheck() }
+        }
+        wargaCrosscheckDialog = dialog
+        dialog.show()
     }
 
     private fun checkPermissionRevocations() {
@@ -362,7 +518,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupHeader() {
         findViewById<TextView>(R.id.profileHeader).text =
-            "RT ${profile.rtId.removePrefix("rt_")}  ·  ${profile.namaLengkap}"
+            "RT ${profile.rtId.removePrefix("rt_")}  ·  ${profile.namaLengkap}\n" +
+            "Group ID: ${profile.effectiveGroupId}"
         findViewById<MaterialButton>(R.id.headerMenuButton).setOnClickListener { anchor ->
             PopupMenu(this, anchor).apply {
                 menu.add(0, MENU_SECURITY, 0, "Keamanan")
@@ -411,31 +568,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupHomeActions() {
-        findViewById<View>(R.id.theftButton).setOnClickListener { showReportDialog(ReportAdapter.CATEGORY_THEFT) }
-        findViewById<View>(R.id.helpButton).setOnClickListener { showReportDialog(ReportAdapter.CATEGORY_HELP) }
-        findViewById<View>(R.id.warningButton).setOnClickListener { showReportDialog(ReportAdapter.CATEGORY_WARNING) }
-        findViewById<View>(R.id.gatheringButton).setOnClickListener { showReportDialog(ReportAdapter.CATEGORY_GATHERING) }
-        findViewById<View>(R.id.infoButton).setOnClickListener { showReportDialog(ReportAdapter.CATEGORY_INFO) }
-
-        findViewById<MaterialButton>(R.id.testAlarmButton).apply {
-            visibility = if (isFirebaseConfigured()) View.GONE else View.VISIBLE
-            setOnClickListener {
-                startActivity(
-                    Intent(this@MainActivity, AlarmActivity::class.java).apply {
-                        putExtra(NotificationHelper.EXTRA_CATEGORY, NotificationHelper.CATEGORY_THEFT)
-                        putExtra(NotificationHelper.EXTRA_REPORTER_NAME, "Warga Demo")
-                        putExtra(NotificationHelper.EXTRA_REPORTER_UID, profile.uid)
-                        putExtra(NotificationHelper.EXTRA_HOUSE, "A-01")
-                        putExtra(NotificationHelper.EXTRA_RT_ID, profile.rtId)
-                        putExtra(NotificationHelper.EXTRA_EVENT_TIME, currentTime())
-                        putExtra(NotificationHelper.EXTRA_ACTIVATION_TIME, System.currentTimeMillis())
-                        putExtra(NotificationHelper.EXTRA_TITLE, "Tes Simulasi Alarm")
-                        putExtra(NotificationHelper.EXTRA_DETAIL, "Ini adalah uji lokal tampilan, suara, getaran, dan auto-timeout alarm dAlarm.")
-                        putExtra(NotificationHelper.EXTRA_LATITUDE, "-6.200000")
-                        putExtra(NotificationHelper.EXTRA_LONGITUDE, "106.816666")
-                    }
-                )
-            }
+        findViewById<View>(R.id.homeUrgentButton).setOnClickListener {
+            startActivity(Intent(this@MainActivity, UrgentActivity::class.java))
+        }
+        findViewById<View>(R.id.homeInfoButton).setOnClickListener {
+            openInfoComposer()
         }
     }
 
@@ -456,26 +593,52 @@ class MainActivity : AppCompatActivity() {
             setHasFixedSize(false)
         }
 
-        categoryFilter = findViewById(R.id.categoryFilter)
-        val labels = listOf("Semua kategori") + ReportAdapter.CATEGORY_CODES.map(ReportAdapter::label)
-        categoryFilter.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_item,
-            labels
-        ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        categoryFilter.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(
-                parent: android.widget.AdapterView<*>?,
-                view: View?,
-                position: Int,
-                id: Long
-            ) {
-                reportAdapter.setCategoryFilter(ReportAdapter.CATEGORY_CODES.getOrNull(position - 1))
+        historyFilterButtons.clear()
+        val urgentChip = findViewById<MaterialButton>(R.id.historyFilterUrgent)
+        val infoChip = findViewById<MaterialButton>(R.id.historyFilterInfo)
+        listOf(
+            ReportAdapter.CATEGORY_DARURAT to urgentChip,
+            ReportAdapter.CATEGORY_INFO to infoChip
+        ).forEach { (category, chip) ->
+            chip.setOnClickListener {
+                reportAdapter.setCategoryFilter(category)
+                updateHistoryFilterButtons()
                 updateEmptyStatus()
             }
+            historyFilterButtons.add(category to chip)
         }
+        reportAdapter.setCategoryFilter(ReportAdapter.CATEGORY_DARURAT)
+        updateHistoryFilterButtons()
         findViewById<MaterialButton>(R.id.reloadButton).setOnClickListener { loadReports() }
+    }
+
+    private fun updateHistoryFilterButtons() {
+        val surface = ContextCompat.getColor(this, R.color.app_surface)
+        val primary = ContextCompat.getColor(this, R.color.app_text_primary)
+        val outline = ContextCompat.getColor(this, R.color.app_button_outline)
+        val accentDarurat = ContextCompat.getColor(this, R.color.app_accent)
+        val accentDaruratLight = ContextCompat.getColor(this, R.color.app_accent_light)
+        val blue = ContextCompat.getColor(this, R.color.app_blue)
+        val blueLight = ContextCompat.getColor(this, R.color.app_blue_light)
+        val white = ContextCompat.getColor(this, R.color.app_on_accent)
+        val current = reportAdapter.currentFilter()
+        historyFilterButtons.forEach { (category, chip) ->
+            val selected = category == current
+            val activeColor = if (category == ReportAdapter.CATEGORY_DARURAT) {
+                accentDarurat
+            } else {
+                blue
+            }
+            val activeStroke = if (category == ReportAdapter.CATEGORY_DARURAT) {
+                accentDaruratLight
+            } else {
+                blueLight
+            }
+            chip.backgroundTintList = ColorStateList.valueOf(if (selected) activeColor else surface)
+            chip.strokeColor = ColorStateList.valueOf(if (selected) activeStroke else outline)
+            chip.setTextColor(if (selected) white else primary)
+            chip.isSelected = selected
+        }
     }
 
     private fun setupNavigation() {
@@ -483,11 +646,20 @@ class MainActivity : AppCompatActivity() {
             when (item.itemId) {
                 R.id.navigation_home -> {
                     homePanel.visibility = View.VISIBLE
+                    infoPanel.visibility = View.GONE
                     historyPanel.visibility = View.GONE
+                    true
+                }
+                R.id.navigation_info -> {
+                    homePanel.visibility = View.GONE
+                    infoPanel.visibility = View.VISIBLE
+                    historyPanel.visibility = View.GONE
+                    loadInfo()
                     true
                 }
                 R.id.navigation_history -> {
                     homePanel.visibility = View.GONE
+                    infoPanel.visibility = View.GONE
                     historyPanel.visibility = View.VISIBLE
                     loadReports()
                     true
@@ -497,19 +669,139 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupInfo() {
+        infoPanel = findViewById(R.id.infoPanel)
+        infoStatus = findViewById(R.id.infoStatus)
+        infoReloadButton = findViewById(R.id.infoReloadButton)
+        infoAdapter = InfoAdapter { item -> openInfoDetail(item) }
+        findViewById<RecyclerView>(R.id.infoRecyclerView).apply {
+            layoutManager = LinearLayoutManager(this@MainActivity)
+            adapter = infoAdapter
+            setHasFixedSize(false)
+        }
+        infoReloadButton.setOnClickListener { loadInfo() }
+        findViewById<MaterialButton>(R.id.infoComposeButton).setOnClickListener {
+            openInfoComposer()
+        }
+    }
+
+    private fun loadInfo() {
+        if (!::infoStatus.isInitialized) return
+        infoStatus.text = "Memuat Info Lingkungan…"
+        infoReloadButton.isEnabled = false
+        infoRepository.loadInfo(profile.effectiveGroupId) { result ->
+            runOnUiThread {
+                if (!::infoReloadButton.isInitialized) return@runOnUiThread
+                infoReloadButton.isEnabled = true
+                result.onSuccess { items ->
+                    infoAdapter.submitItems(items)
+                    infoStatus.text = if (items.isEmpty()) {
+                        "Belum ada Info Lingkungan untuk Group ID ${profile.effectiveGroupId}."
+                    } else {
+                        "${items.size} info · Group ID ${profile.effectiveGroupId} · diperbarui ${currentTime()}"
+                    }
+                }.onFailure { error ->
+                    infoStatus.text = "Info Lingkungan gagal dimuat. Periksa koneksi lalu Muat Ulang."
+                    Toast.makeText(
+                        this,
+                        error.message ?: "Gagal memuat Info Lingkungan.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun openInfoDetail(item: InfoItem) {
+        startActivity(
+            Intent(this, InfoDetailActivity::class.java).apply {
+                putExtra(NotificationHelper.EXTRA_INFO_ID, item.id)
+                putExtra(NotificationHelper.EXTRA_INFO_JUDUL, item.judul)
+                putExtra(NotificationHelper.EXTRA_INFO_ISI, item.isi)
+                putExtra(NotificationHelper.EXTRA_INFO_PENGIRIM, item.pengirimNama)
+                putExtra(NotificationHelper.EXTRA_INFO_WAKTU, item.waktuKirim)
+                putExtra(NotificationHelper.EXTRA_INFO_GROUP_ID, item.groupId)
+                putExtra(NotificationHelper.EXTRA_INFO_JENIS, item.jenis)
+            }
+        )
+    }
+
+    private fun maybeOpenPendingInfo() {
+        if (!mainContentInitialized || isFinishing || isDestroyed) return
+        if (pendingSecurityPurpose != null || appLockPromptActive) return
+        if (::securityManager.isInitialized && securityManager.isPinSet() &&
+            !securityGateViewModel.unlocked
+        ) return
+        if (::appLockManager.isInitialized && appLockManager.isLockEnabled &&
+            !securityGateViewModel.appLockUnlocked
+        ) return
+        val currentIntent = intent ?: return
+        if (currentIntent.action != NotificationHelper.ACTION_OPEN_INFO &&
+            !currentIntent.hasExtra(NotificationHelper.EXTRA_INFO_JUDUL)
+        ) return
+
+        val judul = currentIntent.getStringExtra(NotificationHelper.EXTRA_INFO_JUDUL).orEmpty()
+        val isi = currentIntent.getStringExtra(NotificationHelper.EXTRA_INFO_ISI).orEmpty()
+        val pengirim = currentIntent.getStringExtra(NotificationHelper.EXTRA_INFO_PENGIRIM).orEmpty()
+        val jenis = currentIntent.getStringExtra(NotificationHelper.EXTRA_INFO_JENIS).orEmpty()
+        val waktu = currentIntent.getLongExtra(NotificationHelper.EXTRA_INFO_WAKTU, 0L)
+        val infoId = currentIntent.getStringExtra(NotificationHelper.EXTRA_INFO_ID).orEmpty()
+        val groupId = currentIntent.getStringExtra(NotificationHelper.EXTRA_INFO_GROUP_ID).orEmpty()
+        clearInfoIntent(currentIntent)
+
+        if (groupId.isNotBlank() &&
+            !groupId.equals(profile.effectiveGroupId, ignoreCase = true)
+        ) {
+            Toast.makeText(
+                this,
+                "Info dari Group ID lain diabaikan.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        startActivity(
+            Intent(this, InfoDetailActivity::class.java).apply {
+                putExtra(NotificationHelper.EXTRA_INFO_ID, infoId)
+                putExtra(NotificationHelper.EXTRA_INFO_JUDUL, judul)
+                putExtra(NotificationHelper.EXTRA_INFO_ISI, isi)
+                putExtra(NotificationHelper.EXTRA_INFO_PENGIRIM, pengirim)
+                putExtra(NotificationHelper.EXTRA_INFO_WAKTU, waktu)
+                putExtra(NotificationHelper.EXTRA_INFO_GROUP_ID, groupId)
+                putExtra(NotificationHelper.EXTRA_INFO_JENIS, jenis)
+            }
+        )
+    }
+
+    private fun clearInfoIntent(target: Intent) {
+        target.action = null
+        listOf(
+            NotificationHelper.EXTRA_INFO_ID,
+            NotificationHelper.EXTRA_INFO_JUDUL,
+            NotificationHelper.EXTRA_INFO_ISI,
+            NotificationHelper.EXTRA_INFO_PENGIRIM,
+            NotificationHelper.EXTRA_INFO_WAKTU,
+            NotificationHelper.EXTRA_INFO_GROUP_ID,
+            NotificationHelper.EXTRA_INFO_JENIS
+        ).forEach { target.removeExtra(it) }
+    }
+
+    private fun openInfoComposer() {
+        startActivity(Intent(this@MainActivity, InfoComposerActivity::class.java))
+    }
+
     /** Every invocation makes one explicit fetch; there is no snapshot/realtime listener. */
     private fun loadReports() {
         historyStatus.text = "Memuat riwayat laporan…"
         findViewById<MaterialButton>(R.id.reloadButton).isEnabled = false
-        reportRepository.loadReports(profile.rtId) { result ->
+        reportRepository.loadReports(profile.effectiveGroupId) { result ->
             runOnUiThread {
                 findViewById<MaterialButton>(R.id.reloadButton).isEnabled = true
                 result.onSuccess { reports ->
                     reportAdapter.submitReports(reports)
                     historyStatus.text = if (reports.isEmpty()) {
-                        "Belum ada laporan untuk RT Anda."
+                        "Belum ada laporan untuk Group ID ${profile.effectiveGroupId}."
                     } else {
-                        "${reports.size} laporan · diperbarui ${currentTime()}"
+                        "${reports.size} laporan · Group ID ${profile.effectiveGroupId} · diperbarui ${currentTime()}"
                     }
                     updateEmptyStatus()
                 }.onFailure { error ->
@@ -522,418 +814,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateEmptyStatus() {
         if (!::reportAdapter.isInitialized) return
-        if (reportAdapter.itemCount == 0 && reportAdapter.currentFilter() != null) {
+        if (reportAdapter.itemCount == 0) {
             historyStatus.text = "Tidak ada laporan pada kategori ini."
         }
-    }
-
-    private fun requestLocationPermissionIfNeeded(category: String) {
-        val needsLocation = category == ReportAdapter.CATEGORY_THEFT ||
-            category == ReportAdapter.CATEGORY_HELP ||
-            category == ReportAdapter.CATEGORY_WARNING
-        if (!needsLocation || locationPermissionAsked || OneShotLocation.hasPermission(this)) return
-        locationPermissionAsked = true
-        locationPermissionLauncher.launch(
-            arrayOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        )
-    }
-
-    private fun showReportDialog(category: String) {
-        val surfaceColor = ContextCompat.getColor(this, R.color.app_surface)
-        val outlineColor = ContextCompat.getColor(this, R.color.app_outline)
-        val textPrimary = ContextCompat.getColor(this, R.color.app_text_primary)
-        val textSecondary = ColorStateList.valueOf(
-            ContextCompat.getColor(this, R.color.app_text_secondary)
-        )
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(4), dp(24), dp(16))
-        }
-        val scrollView = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            addView(content)
-        }
-        val fields = mutableMapOf<String, EditText>()
-        val choices = mutableMapOf<String, MaterialAutoCompleteTextView>()
-
-        fun outlinedLayout(label: String): TextInputLayout =
-            TextInputLayout(this@MainActivity).apply {
-                hint = label
-                boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
-                boxBackgroundColor = surfaceColor
-                boxStrokeColor = outlineColor
-                boxStrokeWidth = dp(1)
-                boxStrokeWidthFocused = dp(2)
-                setBoxCornerRadii(
-                    dp(12).toFloat(),
-                    dp(12).toFloat(),
-                    dp(12).toFloat(),
-                    dp(12).toFloat()
-                )
-                setHintTextColor(textSecondary)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(12) }
-            }
-
-        fun addTextField(
-            key: String,
-            label: String,
-            hint: String,
-            initial: String = "",
-            multiline: Boolean = false
-        ) {
-            val inputLayout = outlinedLayout(label)
-            val editText = TextInputEditText(this@MainActivity).apply {
-                setText(initial)
-                textSize = 16f
-                minHeight = dp(if (multiline) 104 else 52)
-                setTextColor(textPrimary)
-                setHintTextColor(textSecondary)
-                if (multiline) {
-                    inputType = InputType.TYPE_CLASS_TEXT or
-                        InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                        InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                    minLines = 3
-                    maxLines = 6
-                    gravity = android.view.Gravity.TOP or android.view.Gravity.START
-                } else {
-                    inputType = InputType.TYPE_CLASS_TEXT or
-                        InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                }
-                contentDescription = hint
-            }
-            inputLayout.addView(
-                editText,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-            content.addView(inputLayout)
-            fields[key] = editText
-        }
-
-        fun addChoice(key: String, label: String, options: List<String>) {
-            val inputLayout = outlinedLayout(label).apply {
-                endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
-            }
-            val dropdown = MaterialAutoCompleteTextView(this@MainActivity).apply {
-                inputType = InputType.TYPE_NULL
-                textSize = 16f
-                minHeight = dp(52)
-                setTextColor(textPrimary)
-                setHintTextColor(textSecondary)
-                threshold = 0
-                setAdapter(
-                    ArrayAdapter(
-                        this@MainActivity,
-                        android.R.layout.simple_list_item_1,
-                        options
-                    )
-                )
-                setText(options.firstOrNull().orEmpty(), false)
-            }
-            dropdown.setOnClickListener { dropdown.showDropDown() }
-            dropdown.setOnFocusChangeListener { _, hasFocus ->
-                if (hasFocus) dropdown.showDropDown()
-            }
-            inputLayout.addView(
-                dropdown,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-            content.addView(inputLayout)
-            choices[key] = dropdown
-        }
-
-        fun outlinedActionButton(label: String): MaterialButton =
-            MaterialButton(this@MainActivity).apply {
-                text = label
-                isAllCaps = false
-                textSize = 16f
-                minHeight = dp(48)
-                minimumHeight = dp(48)
-                cornerRadius = dp(12)
-                insetTop = 0
-                insetBottom = 0
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                backgroundTintList = ColorStateList.valueOf(surfaceColor)
-                strokeWidth = dp(1)
-                strokeColor = ColorStateList.valueOf(outlineColor)
-                setTextColor(textPrimary)
-            }
-
-        val now = currentTime()
-        when (category) {
-            ReportAdapter.CATEGORY_THEFT -> {
-                addTextField("time", "Jam kejadian", "HH:mm", now)
-                addChoice("type", "Jenis kehilangan", listOf("Motor", "Barang", "Uang", "Lainnya"))
-                addTextField("detail", "Catatan singkat", "Contoh: motor hilang di depan rumah", multiline = true)
-            }
-            ReportAdapter.CATEGORY_HELP -> {
-                addChoice("type", "Jenis pertolongan", listOf("Medis", "Kecelakaan", "Kebakaran", "Bencana", "Lainnya"))
-                addTextField("detail", "Keterangan singkat", "Apa yang terjadi dan bantuan yang dibutuhkan?", multiline = true)
-            }
-            ReportAdapter.CATEGORY_WARNING -> {
-                addTextField("detail", "Informasi waspada", "Contoh: ada orang mencurigakan di gang X", multiline = true)
-            }
-            ReportAdapter.CATEGORY_GATHERING -> {
-                addTextField("time", "Tanggal & jam", "Contoh: 2026-12-26 19:00", currentDateTime())
-                addTextField("location", "Lokasi", "Contoh: balai warga")
-                addTextField("agenda", "Agenda", "Contoh: kerja bakti")
-            }
-            else -> {
-                addTextField("title", "Judul singkat", "Contoh: Berita Duka / Kerja Bakti")
-                addTextField("detail", "Isi informasi", "Tulis informasi yang ingin disampaikan", multiline = true)
-            }
-        }
-
-        val statusText = TextView(this@MainActivity).apply {
-            text = "Setelah menekan Kirim, Anda memiliki 3 detik untuk membatalkan."
-            textSize = 14f
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.app_text_secondary))
-            setLineSpacing(0f, 1.15f)
-            setPadding(0, dp(2), 0, dp(12))
-        }
-        content.addView(statusText)
-
-        val closeButton = outlinedActionButton("Tutup")
-        val sendButton = MaterialButton(this@MainActivity).apply {
-            text = "Kirim"
-            isAllCaps = false
-            textSize = 16f
-            minHeight = dp(48)
-            minimumHeight = dp(48)
-            cornerRadius = dp(12)
-            insetTop = 0
-            insetBottom = 0
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            backgroundTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(this@MainActivity, R.color.app_accent)
-            )
-            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.app_on_accent))
-        }
-        val actionRow = LinearLayout(this@MainActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-        }
-        actionRow.addView(
-            closeButton,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(10)
-            }
-        )
-        actionRow.addView(
-            sendButton,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        content.addView(actionRow)
-
-        val dialog = MaterialAlertDialogBuilder(this@MainActivity)
-            .setTitle(ReportAdapter.label(category))
-            .setView(scrollView)
-            .create()
-
-        var countdownTimer: CountDownTimer? = null
-        var countdownActive = false
-        var securityPending = false
-        var resolvedCoordinates: Pair<Double, Double>? = null
-        var locationRequestId = 0
-
-        fun beginCountdown(report: ReportItem) {
-            countdownActive = true
-            sendButton.isEnabled = true
-            sendButton.text = "BATAL (3)"
-            statusText.text = "Laporan akan dikirim. Tekan BATAL dalam 3 detik untuk membatalkan."
-            countdownTimer = object : CountDownTimer(3_000L, 1_000L) {
-                override fun onTick(millisUntilFinished: Long) {
-                    sendButton.text = "BATAL (${ceil(millisUntilFinished / 1_000.0).toInt()})"
-                }
-
-                override fun onFinish() {
-                    countdownActive = false
-                    sendButton.isEnabled = false
-                    sendButton.text = "Mengirim…"
-                    statusText.text = "Menyimpan laporan…"
-                    val finalReport = report.copy(
-                        latitude = resolvedCoordinates?.first,
-                        longitude = resolvedCoordinates?.second
-                    )
-                    reportRepository.saveReport(finalReport) { result ->
-                        runOnUiThread {
-                            result.onSuccess {
-                                dialog.dismiss()
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Laporan ${ReportAdapter.label(category)} berhasil dikirim.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                if (historyPanel.visibility == View.VISIBLE) loadReports()
-                            }.onFailure { error ->
-                                sendButton.isEnabled = true
-                                sendButton.text = "Kirim"
-                                statusText.text = "Gagal mengirim. Periksa koneksi lalu coba lagi."
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    error.message ?: "Laporan gagal disimpan.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
-                    }
-                }
-            }.start()
-        }
-
-        fun startSending(report: ReportItem) {
-            val requestId = ++locationRequestId
-            resolvedCoordinates = null
-            // Fetched once in parallel with the 3-second cancel window; failures fall back to null.
-            OneShotLocation.fetch(this@MainActivity) { location ->
-                if (requestId == locationRequestId) {
-                    resolvedCoordinates = location?.let { it.latitude to it.longitude }
-                }
-            }
-            beginCountdown(report)
-        }
-
-        closeButton.setOnClickListener { dialog.dismiss() }
-        sendButton.setOnClickListener {
-            if (countdownActive) {
-                countdownTimer?.cancel()
-                countdownActive = false
-                locationRequestId++
-                resolvedCoordinates = null
-                sendButton.text = "Kirim"
-                statusText.text = "Pengiriman dibatalkan. Anda dapat mengubah laporan atau menutup formulir."
-                return@setOnClickListener
-            }
-            if (securityPending) return@setOnClickListener
-
-            val report = buildReport(category, fields, choices)
-            if (report == null) {
-                statusText.text = "Mohon lengkapi bagian yang masih kosong."
-                Toast.makeText(this, "Mohon lengkapi bagian yang masih kosong.", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-
-            val needsSecurity = category == ReportAdapter.CATEGORY_THEFT ||
-                category == ReportAdapter.CATEGORY_HELP
-            if (needsSecurity) {
-                securityPending = true
-                sendButton.isEnabled = false
-                statusText.text = "Verifikasi PIN atau sidik jari sebelum mengirim laporan darurat."
-                val mode = if (securityManager.isPinSet()) {
-                    SecurityLockActivity.MODE_VERIFY
-                } else {
-                    SecurityLockActivity.MODE_CREATE
-                }
-                launchSecurity(
-                    mode = mode,
-                    purpose = PURPOSE_EMERGENCY_REPORT,
-                    action = {
-                        securityPending = false
-                        if (dialog.isShowing) startSending(report)
-                    },
-                    onCancel = {
-                        securityPending = false
-                        if (dialog.isShowing) {
-                            sendButton.isEnabled = true
-                            statusText.text = "Verifikasi dibatalkan. Verifikasi diperlukan untuk laporan darurat."
-                        }
-                    }
-                )
-                return@setOnClickListener
-            }
-
-            startSending(report)
-        }
-        dialog.setOnDismissListener {
-            countdownTimer?.cancel()
-            locationRequestId++
-            resolvedCoordinates = null
-            if (securityPending) {
-                pendingSecurityAction = null
-                pendingSecurityCancelAction = null
-            }
-        }
-        dialog.show()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        requestLocationPermissionIfNeeded(category)
-    }
-
-    private fun buildReport(
-        category: String,
-        fields: Map<String, EditText>,
-        choices: Map<String, MaterialAutoCompleteTextView>
-    ): ReportItem? {
-        fun value(key: String) = fields[key]?.text?.toString()?.trim().orEmpty()
-        fun choice(key: String) = choices[key]?.text?.toString()?.trim().orEmpty()
-
-        val eventTime: String
-        val title: String
-        val detail: String
-        when (category) {
-            ReportAdapter.CATEGORY_THEFT -> {
-                val time = value("time")
-                val notes = value("detail")
-                if (time.isBlank() || notes.isBlank()) return null
-                val type = choice("type")
-                eventTime = time
-                title = "Pencurian: $type"
-                detail = "Jenis kehilangan: $type\nCatatan: $notes"
-            }
-            ReportAdapter.CATEGORY_HELP -> {
-                val notes = value("detail")
-                if (notes.isBlank()) return null
-                val type = choice("type")
-                eventTime = currentTime()
-                title = "Pertolongan: $type"
-                detail = "Jenis pertolongan: $type\nKeterangan: $notes"
-            }
-            ReportAdapter.CATEGORY_WARNING -> {
-                detail = value("detail")
-                if (detail.isBlank()) return null
-                eventTime = currentTime()
-                title = "Peringatan waspada"
-            }
-            ReportAdapter.CATEGORY_GATHERING -> {
-                val time = value("time")
-                val location = value("location")
-                val agenda = value("agenda")
-                if (time.isBlank() || location.isBlank() || agenda.isBlank()) return null
-                eventTime = time
-                title = "Kumpulan warga"
-                detail = "Agenda: $agenda\nLokasi: $location"
-            }
-            else -> {
-                title = value("title")
-                detail = value("detail")
-                if (title.isBlank() || detail.isBlank()) return null
-                eventTime = currentTime()
-            }
-        }
-
-        return ReportItem(
-            pelaporUid = profile.uid,
-            pelaporNama = profile.namaLengkap,
-            nomorRumahBlok = profile.nomorRumahBlok,
-            rtId = profile.rtId,
-            kategori = category,
-            judulRingkas = title,
-            detailIsi = detail,
-            waktuKejadian = eventTime,
-            timestamp = System.currentTimeMillis()
-        )
     }
 
     private fun handleSecurityResult(resultCode: Int) {
@@ -951,9 +834,13 @@ class MainActivity : AppCompatActivity() {
                     securityGateViewModel.unlocked = true
                     showMainContent()
                     offerPinSetupIfNeeded()
+                    window.decorView.post { maybeOpenPendingInfo() }
                 }
                 PURPOSE_EMERGENCY_REPORT -> onSuccess?.invoke()
-                PURPOSE_FOREGROUND_UNLOCK -> Unit
+                PURPOSE_FOREGROUND_UNLOCK -> window.decorView.post {
+                    maybeShowPendingWargaCrosscheck()
+                    maybeOpenPendingInfo()
+                }
                 PURPOSE_SECURITY_SETTINGS -> {
                     unlockedThisInstance = true
                     securityGateViewModel.unlocked = true

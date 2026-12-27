@@ -58,10 +58,10 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun openMain() {
-        val destination = if (OnboardingStatus.isCompleted(this)) {
-            MainActivity::class.java
-        } else {
-            OnboardingChecklistActivity::class.java
+        val destination = when {
+            OnboardingStatus.isCompleted(this) -> MainActivity::class.java
+            !OnboardingStatus.isEmergencyPermissionsDone(this) -> EmergencyPermissionActivity::class.java
+            else -> OnboardingChecklistActivity::class.java
         }
         startActivity(
             Intent(this, destination)

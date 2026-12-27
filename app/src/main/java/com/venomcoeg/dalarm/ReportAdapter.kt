@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.venomcoeg.dalarm.alarm.NotificationHelper
 import com.venomcoeg.dalarm.model.ReportItem
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -15,22 +16,28 @@ import java.util.Locale
 class ReportAdapter : RecyclerView.Adapter<ReportAdapter.ReportViewHolder>() {
     private var allReports: List<ReportItem> = emptyList()
     private var visibleReports: List<ReportItem> = emptyList()
-    private var selectedCategory: String? = null
+    private var selectedCategory: String = CATEGORY_DARURAT
 
     fun submitReports(reports: List<ReportItem>) {
         allReports = reports.sortedByDescending { it.timestamp }
         applyFilter()
     }
 
-    fun setCategoryFilter(category: String?) {
+    fun setCategoryFilter(category: String) {
         selectedCategory = category
         applyFilter()
     }
 
-    fun currentFilter(): String? = selectedCategory
+    fun currentFilter(): String = selectedCategory
 
     private fun applyFilter() {
-        visibleReports = allReports.filter { selectedCategory == null || it.kategori == selectedCategory }
+        visibleReports = allReports.filter { report ->
+            when (selectedCategory) {
+                CATEGORY_DARURAT -> NotificationHelper.isUrgentCategory(report.kategori)
+                CATEGORY_INFO -> !NotificationHelper.isUrgentCategory(report.kategori)
+                else -> report.kategori == selectedCategory
+            }
+        }
         notifyDataSetChanged()
     }
 
@@ -54,20 +61,27 @@ class ReportAdapter : RecyclerView.Adapter<ReportAdapter.ReportViewHolder>() {
         private val detail: TextView = itemView.findViewById(R.id.reportDetail)
 
         fun bind(report: ReportItem) {
-            val (label, colorRes) = categoryStyle(report.kategori)
+            val urgent = NotificationHelper.isUrgentCategory(report.kategori) ||
+                report.criterion.isNotBlank()
+            val (label, colorRes) = if (urgent) {
+                "DARURAT" to R.color.category_darurat
+            } else {
+                "INFO" to R.color.category_info
+            }
             categoryBadge.text = label
             categoryBadge.background = GradientDrawable().apply {
                 cornerRadius = 24f
                 setColor(ContextCompat.getColor(itemView.context, colorRes))
             }
             categoryBadge.setTextColor(
-                ContextCompat.getColor(
-                    itemView.context,
-                    if (report.kategori == CATEGORY_WARNING) R.color.category_warning_text
-                    else R.color.category_badge_text
-                )
+                ContextCompat.getColor(itemView.context, R.color.category_badge_text)
             )
-            title.text = report.judulRingkas
+            title.text = if (urgent) {
+                report.criterion.trim().takeIf { it.isNotBlank() }?.uppercase(Locale.ROOT)
+                    ?: report.judulRingkas.ifBlank { "DARURAT" }
+            } else {
+                report.judulRingkas.ifBlank { "INFO" }
+            }
             reporter.text = "${report.pelaporNama.ifBlank { "Warga" }} · ${report.nomorRumahBlok.ifBlank { "-" }}"
             reporterId.text = "ID Pelapor: ${report.pelaporUid.ifBlank { "tidak tersedia" }}"
             eventTime.text = "Kejadian: ${report.waktuKejadian}  •  ${formatTimestamp(report.timestamp)}"
@@ -76,37 +90,18 @@ class ReportAdapter : RecyclerView.Adapter<ReportAdapter.ReportViewHolder>() {
 
         private fun formatTimestamp(timestamp: Long): String =
             SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID")).format(Date(timestamp))
-
-        private fun categoryStyle(category: String): Pair<String, Int> = when (category) {
-            CATEGORY_THEFT -> "Pencurian" to R.color.category_theft
-            CATEGORY_HELP -> "Pertolongan" to R.color.category_emergency
-            CATEGORY_WARNING -> "Waspada" to R.color.category_warning
-            CATEGORY_GATHERING -> "Kumpulan" to R.color.category_group
-            else -> "Info" to R.color.category_info
-        }
     }
 
     companion object {
-        const val CATEGORY_THEFT = "pencurian"
-        const val CATEGORY_HELP = "pertolongan"
-        const val CATEGORY_WARNING = "waspada"
-        const val CATEGORY_GATHERING = "kumpulan"
-        const val CATEGORY_INFO = "info"
+        const val CATEGORY_DARURAT = NotificationHelper.CATEGORY_DARURAT
+        const val CATEGORY_INFO = NotificationHelper.CATEGORY_INFO
 
-        val CATEGORY_CODES = listOf(
-            CATEGORY_THEFT,
-            CATEGORY_HELP,
-            CATEGORY_WARNING,
-            CATEGORY_GATHERING,
-            CATEGORY_INFO
-        )
+        val CATEGORY_CODES = listOf(CATEGORY_DARURAT, CATEGORY_INFO)
 
         fun label(category: String): String = when (category) {
-            CATEGORY_THEFT -> "Pencurian"
-            CATEGORY_HELP -> "Pertolongan"
-            CATEGORY_WARNING -> "Waspada"
-            CATEGORY_GATHERING -> "Kumpulan"
-            else -> "Info"
+            CATEGORY_DARURAT -> "DARURAT"
+            CATEGORY_INFO -> "INFO"
+            else -> category.uppercase(Locale.ROOT)
         }
     }
 }

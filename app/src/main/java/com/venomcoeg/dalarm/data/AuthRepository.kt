@@ -10,12 +10,10 @@ import com.venomcoeg.dalarm.model.UserProfile
 import com.venomcoeg.dalarm.util.RegistrationTokenGuard
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.UUID
 
 class AuthRepository(context: Context) {
     private val appContext = context.applicationContext
     private val sessions = UserSessionManager(appContext)
-    private val demoAccounts = appContext.getSharedPreferences(DEMO_ACCOUNTS, Context.MODE_PRIVATE)
 
     fun currentSession(): UserProfile? = sessions.getSession()
 
@@ -29,7 +27,7 @@ class AuthRepository(context: Context) {
         }
 
         if (!isFirebaseReady()) {
-            loginDemoAccount(cleanEmail, password, callback)
+            callback(Result.failure(IllegalStateException("Layanan aktivasi Firebase belum tersedia di perangkat ini.")))
             return
         }
 
@@ -67,7 +65,9 @@ class AuthRepository(context: Context) {
                                 deviceIdHash = document.getString("deviceIdHash").orEmpty(),
                                 deviceIdShort = document.getString("deviceIdShort").orEmpty(),
                                 tokenVerified = document.getBoolean("tokenVerified") ?: false,
-                                nikHash = document.getString("nikHash").orEmpty()
+                                nikHash = document.getString("nikHash").orEmpty(),
+                                groupId = document.getString("groupId").orEmpty(),
+                                adminId = document.getString("adminId").orEmpty()
                             )
                             finishLogin(profile, callback)
                         }
@@ -75,7 +75,7 @@ class AuthRepository(context: Context) {
                 }
                 .addOnFailureListener { error -> callback(Result.failure(error)) }
         } catch (error: Exception) {
-            loginDemoAccount(cleanEmail, password, callback)
+            callback(Result.failure(IllegalStateException("Login belum berhasil. Periksa koneksi lalu coba lagi.", error)))
         }
     }
 
@@ -85,8 +85,7 @@ class AuthRepository(context: Context) {
         password: String,
         nomorRumahBlok: String,
         nomorWa: String,
-        rtId: String,
-        role: String,
+        adminId: String,
         nik: String,
         provinsi: String,
         kabupaten: String,
@@ -96,14 +95,14 @@ class AuthRepository(context: Context) {
         deviceIdHash: String,
         deviceIdShort: String,
         registrationToken: String,
+        groupId: String,
         callback: (Result<UserProfile>) -> Unit
     ) {
         val cleanEmail = email.trim().lowercase(Locale.ROOT)
         val cleanName = namaLengkap.trim()
         val cleanHouse = nomorRumahBlok.trim()
         val cleanWa = nomorWa.trim()
-        val cleanRt = rtId.trim().lowercase(Locale.ROOT)
-        val cleanRole = if (role == ROLE_PENGURUS_RT) ROLE_PENGURUS_RT else ROLE_WARGA
+        val cleanAdminId = adminId.replace(Regex("\\s+"), "").uppercase(Locale.ROOT)
         val cleanNik = nik.trim()
         val cleanProvinsi = provinsi.trim()
         val cleanKabupaten = kabupaten.trim()
@@ -112,15 +111,24 @@ class AuthRepository(context: Context) {
         val cleanAlamatKtp = alamatKtp.trim()
         val cleanDeviceIdHash = deviceIdHash.trim().lowercase(Locale.ROOT)
         val cleanDeviceIdShort = deviceIdShort.trim().lowercase(Locale.ROOT)
+        val cleanGroupId = groupId.trim().uppercase(Locale.ROOT)
 
         if (cleanName.isBlank() || !Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() || password.length < 6 ||
-            cleanHouse.isBlank() || cleanWa.isBlank() || !RT_ID_PATTERN.matches(cleanRt)
+            cleanHouse.isBlank() || cleanWa.isBlank()
         ) {
-            callback(Result.failure(IllegalArgumentException("Periksa kembali data. Password minimal 6 karakter dan RT harus berupa rt_01 atau rt_02.")))
+            callback(Result.failure(IllegalArgumentException("Periksa kembali data. Password minimal 6 karakter.")))
+            return
+        }
+        if (cleanAdminId.isBlank()) {
+            callback(Result.failure(IllegalArgumentException("ID Profil Admin wajib diisi")))
             return
         }
         if (!NIK_PATTERN.matches(cleanNik)) {
             callback(Result.failure(IllegalArgumentException("NIK wajib tepat 16 digit angka.")))
+            return
+        }
+        if (!GROUP_ID_PATTERN.matches(cleanGroupId)) {
+            callback(Result.failure(IllegalArgumentException("Group ID wajib 8–10 karakter huruf/angka.")))
             return
         }
         if (cleanProvinsi.isBlank() || cleanKabupaten.isBlank() || cleanKecamatan.isBlank() ||
@@ -142,11 +150,7 @@ class AuthRepository(context: Context) {
         val cleanNikHash = sha256Hex(cleanNik)
 
         if (!isFirebaseReady()) {
-            registerDemoAccount(
-                cleanName, cleanEmail, password, cleanHouse, cleanWa, cleanRt, cleanRole,
-                cleanNik, cleanProvinsi, cleanKabupaten, cleanKecamatan, cleanKelurahan,
-                cleanAlamatKtp, cleanDeviceIdHash, cleanDeviceIdShort, cleanNikHash, callback
-            )
+            callback(Result.failure(IllegalStateException("Layanan aktivasi Firebase belum tersedia di perangkat ini.")))
             return
         }
 
@@ -167,8 +171,9 @@ class AuthRepository(context: Context) {
                         namaLengkap = cleanName,
                         nomorRumahBlok = cleanHouse,
                         nomorWa = cleanWa,
-                        rtId = cleanRt,
-                        role = cleanRole,
+                        rtId = DEFAULT_RT,
+                        role = ROLE_WARGA,
+                        adminId = cleanAdminId,
                         createdAt = now,
                         nik = cleanNik,
                         provinsi = cleanProvinsi,
@@ -179,7 +184,8 @@ class AuthRepository(context: Context) {
                         deviceIdHash = cleanDeviceIdHash,
                         deviceIdShort = cleanDeviceIdShort,
                         tokenVerified = true,
-                        nikHash = cleanNikHash
+                        nikHash = cleanNikHash,
+                        groupId = cleanGroupId
                     )
 
                     val firestore = FirebaseFirestore.getInstance()
@@ -210,152 +216,49 @@ class AuthRepository(context: Context) {
                 }
                 .addOnFailureListener { error -> callback(Result.failure(error)) }
         } catch (error: Exception) {
-            registerDemoAccount(
-                cleanName, cleanEmail, password, cleanHouse, cleanWa, cleanRt, cleanRole,
-                cleanNik, cleanProvinsi, cleanKabupaten, cleanKecamatan, cleanKelurahan,
-                cleanAlamatKtp, cleanDeviceIdHash, cleanDeviceIdShort, cleanNikHash, callback
-            )
+            callback(Result.failure(IllegalStateException("Pendaftaran belum berhasil. Periksa koneksi lalu coba lagi.", error)))
         }
     }
 
     fun logout() {
-        val rtId = sessions.getSession()?.rtId ?: DEFAULT_RT
+        val session = sessions.getSession()
+        val rtId = session?.rtId ?: DEFAULT_RT
+        val groupId = session?.effectiveGroupId
         sessions.clearSession()
         try {
             FirebaseAuth.getInstance().signOut()
         } catch (_: Exception) {
-            // Firebase is optional during local/demo development.
+            // Local session cleanup must still succeed when Firebase is unavailable.
         }
         try {
+            if (!groupId.isNullOrBlank()) {
+                FirebaseMessaging.getInstance().unsubscribeFromTopic(groupId)
+            }
             FirebaseMessaging.getInstance().unsubscribeFromTopic(rtId)
         } catch (_: Exception) {
             // Best effort only; logging out must always work offline.
         }
     }
 
-    private fun loginDemoAccount(
-        email: String,
-        password: String,
-        callback: (Result<UserProfile>) -> Unit
-    ) {
-        val accountKey = accountKey(email)
-        val savedHash = demoAccounts.getString("$accountKey.password_hash", null)
-        if (savedHash == null || savedHash != hashPassword(password)) {
-            callback(Result.failure(IllegalArgumentException("Email atau password salah. Silakan daftar terlebih dahulu bila belum memiliki akun.")))
-            return
-        }
-
-        val profile = readDemoProfile(accountKey)
-        if (profile == null) {
-            callback(Result.failure(IllegalStateException("Data akun demo tidak dapat dibaca.")))
-        } else {
-            finishLogin(profile, callback)
-        }
-    }
-
-    private fun registerDemoAccount(
-        name: String,
-        email: String,
-        password: String,
-        house: String,
-        wa: String,
-        rtId: String,
-        role: String,
-        nik: String,
-        provinsi: String,
-        kabupaten: String,
-        kecamatan: String,
-        kelurahan: String,
-        alamatKtp: String,
-        deviceIdHash: String,
-        deviceIdShort: String,
-        nikHash: String,
-        callback: (Result<UserProfile>) -> Unit
-    ) {
-        val accountKey = accountKey(email)
-        if (demoAccounts.contains("$accountKey.password_hash")) {
-            callback(Result.failure(IllegalArgumentException("Email ini sudah terdaftar pada perangkat ini.")))
-            return
-        }
-        if (demoAccounts.contains("nik.$nikHash")) {
-            callback(Result.failure(IllegalArgumentException("NIK ini sudah terdaftar pada perangkat ini.")))
-            return
-        }
-
-        val profile = UserProfile(
-            uid = "local-${UUID.randomUUID()}",
-            namaLengkap = name,
-            nomorRumahBlok = house,
-            nomorWa = wa,
-            rtId = rtId,
-            role = role,
-            createdAt = System.currentTimeMillis(),
-            nik = nik,
-            provinsi = provinsi,
-            kabupaten = kabupaten,
-            kecamatan = kecamatan,
-            kelurahan = kelurahan,
-            alamatKtp = alamatKtp,
-            deviceIdHash = deviceIdHash,
-            deviceIdShort = deviceIdShort,
-            tokenVerified = true,
-            nikHash = nikHash
-        )
-        demoAccounts.edit()
-            .putString("$accountKey.password_hash", hashPassword(password))
-            .putString("$accountKey.uid", profile.uid)
-            .putString("$accountKey.namaLengkap", profile.namaLengkap)
-            .putString("$accountKey.nomorRumahBlok", profile.nomorRumahBlok)
-            .putString("$accountKey.nomorWa", profile.nomorWa)
-            .putString("$accountKey.rtId", profile.rtId)
-            .putString("$accountKey.role", profile.role)
-            .putLong("$accountKey.createdAt", profile.createdAt)
-            .putString("$accountKey.nik", profile.nik)
-            .putString("$accountKey.provinsi", profile.provinsi)
-            .putString("$accountKey.kabupaten", profile.kabupaten)
-            .putString("$accountKey.kecamatan", profile.kecamatan)
-            .putString("$accountKey.kelurahan", profile.kelurahan)
-            .putString("$accountKey.alamatKtp", profile.alamatKtp)
-            .putString("$accountKey.deviceIdHash", profile.deviceIdHash)
-            .putString("$accountKey.deviceIdShort", profile.deviceIdShort)
-            .putBoolean("$accountKey.tokenVerified", profile.tokenVerified)
-            .putString("$accountKey.nikHash", profile.nikHash)
-            .putString("nik.$nikHash", accountKey)
-            .apply()
-        finishLogin(profile, callback)
-    }
-
-    private fun readDemoProfile(accountKey: String): UserProfile? {
-        if (!demoAccounts.contains("$accountKey.uid")) return null
-        return UserProfile(
-            uid = demoAccounts.getString("$accountKey.uid", "").orEmpty(),
-            namaLengkap = demoAccounts.getString("$accountKey.namaLengkap", "Warga").orEmpty(),
-            nomorRumahBlok = demoAccounts.getString("$accountKey.nomorRumahBlok", "").orEmpty(),
-            nomorWa = demoAccounts.getString("$accountKey.nomorWa", "").orEmpty(),
-            rtId = demoAccounts.getString("$accountKey.rtId", DEFAULT_RT).orEmpty(),
-            role = demoAccounts.getString("$accountKey.role", ROLE_WARGA).orEmpty(),
-            createdAt = demoAccounts.getLong("$accountKey.createdAt", 0L),
-            nik = demoAccounts.getString("$accountKey.nik", "").orEmpty(),
-            provinsi = demoAccounts.getString("$accountKey.provinsi", "").orEmpty(),
-            kabupaten = demoAccounts.getString("$accountKey.kabupaten", "").orEmpty(),
-            kecamatan = demoAccounts.getString("$accountKey.kecamatan", "").orEmpty(),
-            kelurahan = demoAccounts.getString("$accountKey.kelurahan", "").orEmpty(),
-            alamatKtp = demoAccounts.getString("$accountKey.alamatKtp", "").orEmpty(),
-            deviceIdHash = demoAccounts.getString("$accountKey.deviceIdHash", "").orEmpty(),
-            deviceIdShort = demoAccounts.getString("$accountKey.deviceIdShort", "").orEmpty(),
-            tokenVerified = demoAccounts.getBoolean("$accountKey.tokenVerified", false),
-            nikHash = demoAccounts.getString("$accountKey.nikHash", "").orEmpty()
-        )
-    }
-
     private fun finishLogin(profile: UserProfile, callback: (Result<UserProfile>) -> Unit) {
-        sessions.saveSession(profile)
+        val lockedProfile = profile.copy(groupId = profile.effectiveGroupId)
+        sessions.saveSession(lockedProfile)
+        subscribeGroupTopic(lockedProfile.effectiveGroupId)
         try {
-            FirebaseMessaging.getInstance().subscribeToTopic(profile.rtId)
+            FirebaseMessaging.getInstance().subscribeToTopic(lockedProfile.rtId)
         } catch (_: Exception) {
-            // FCM is optional in demo mode; it never blocks login.
+            // FCM is optional; it never blocks login.
         }
-        callback(Result.success(profile))
+        callback(Result.success(lockedProfile))
+    }
+
+    private fun subscribeGroupTopic(groupId: String) {
+        if (groupId.isBlank()) return
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic(groupId)
+        } catch (_: Exception) {
+            // FCM is optional; it never blocks activation/login.
+        }
     }
 
     private fun isFirebaseReady(): Boolean = try {
@@ -383,15 +286,13 @@ class AuthRepository(context: Context) {
         .joinToString("") { byte -> "%02x".format(byte) }
 
     private companion object {
-        const val DEMO_ACCOUNTS = "dalarm_demo_accounts"
         const val USERS_COLLECTION = "users"
         const val NIK_INDEX_COLLECTION = "nik_index"
         const val DEFAULT_RT = "rt_01"
         const val ROLE_WARGA = "warga"
-        const val ROLE_PENGURUS_RT = "pengurus_rt"
-        val RT_ID_PATTERN = Regex("rt_0[12]")
         val NIK_PATTERN = Regex("^[0-9]{16}$")
         val HASH_PATTERN = Regex("^[0-9a-f]{64}$")
         val DEVICE_ID_SHORT_PATTERN = Regex("^[a-z0-9]{16}$")
+        val GROUP_ID_PATTERN = Regex("^[A-Z0-9]{8,10}$")
     }
 }

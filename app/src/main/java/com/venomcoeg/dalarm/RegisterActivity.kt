@@ -12,7 +12,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
-import android.widget.ArrayAdapter
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -25,7 +24,6 @@ import androidx.core.widget.doAfterTextChanged
 import com.google.android.gms.tasks.Tasks
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import com.google.firebase.FirebaseApp
@@ -49,6 +47,9 @@ class RegisterActivity : AppCompatActivity() {
     private lateinit var kabupatenInput: TextInputEditText
     private lateinit var kecamatanInput: TextInputEditText
     private lateinit var kelurahanInput: TextInputEditText
+    private lateinit var adminIdInputLayout: TextInputLayout
+    private lateinit var groupIdInputLayout: TextInputLayout
+    private lateinit var groupIdInput: TextInputEditText
     private lateinit var tokenInputLayout: TextInputLayout
     private lateinit var tokenInput: TextInputEditText
     private lateinit var adminWaPrefs: SharedPreferences
@@ -58,6 +59,7 @@ class RegisterActivity : AppCompatActivity() {
 
     private var cachedAdminWa = ""
     private var formattingToken = false
+    private var formattingGroupId = false
     private var currentPhotoFile: File? = null
     private var currentPhotoUri: Uri? = null
     private var currentPhotoMirrored = true
@@ -107,14 +109,14 @@ class RegisterActivity : AppCompatActivity() {
         val password: String,
         val house: String,
         val wa: String,
-        val rt: String,
-        val role: String,
+        val adminId: String,
         val nik: String,
         val provinsi: String,
         val kabupaten: String,
         val kecamatan: String,
         val kelurahan: String,
-        val alamatKtp: String
+        val alamatKtp: String,
+        val groupId: String
     )
 
     private data class FormError(val message: String, val viewId: Int)
@@ -131,7 +133,6 @@ class RegisterActivity : AppCompatActivity() {
         setupPhotoSection()
         restorePhotoState(savedInstanceState)
         setupTokenSection()
-        setupDropdowns()
         refreshAdminWaCache()
 
         findViewById<MaterialButton>(R.id.registerButton).setOnClickListener { register() }
@@ -154,20 +155,6 @@ class RegisterActivity : AppCompatActivity() {
         kabupatenInput.setOnClickListener { if (!manualRegionMode) openRegencyPicker() }
         kecamatanInput.setOnClickListener { if (!manualRegionMode) openDistrictPicker() }
         kelurahanInput.setOnClickListener { if (!manualRegionMode) openVillagePicker() }
-    }
-
-    private fun setupDropdowns() {
-        val rtInput = findViewById<MaterialAutoCompleteTextView>(R.id.rtInput)
-        rtInput.setAdapter(
-            ArrayAdapter(this, android.R.layout.simple_list_item_1, listOf("rt_01", "rt_02"))
-        )
-        rtInput.setText("rt_01", false)
-
-        val roleInput = findViewById<MaterialAutoCompleteTextView>(R.id.roleInput)
-        roleInput.setAdapter(
-            ArrayAdapter(this, android.R.layout.simple_list_item_1, listOf("warga", "pengurus_rt"))
-        )
-        roleInput.setText("warga", false)
     }
 
     // -------------------------------------------------------------------------
@@ -320,9 +307,27 @@ class RegisterActivity : AppCompatActivity() {
     // -------------------------------------------------------------------------
 
     private fun setupTokenSection() {
+        adminIdInputLayout = findViewById(R.id.adminIdInputLayout)
+        findViewById<TextInputEditText>(R.id.adminIdInput).doAfterTextChanged {
+            adminIdInputLayout.error = null
+        }
         findViewById<TextView>(R.id.deviceIdShortValue).text = deviceIdShort
         findViewById<MaterialButton>(R.id.copyDeviceIdButton).setOnClickListener {
             copyDeviceId()
+        }
+        groupIdInputLayout = findViewById(R.id.groupIdInputLayout)
+        groupIdInput = findViewById(R.id.groupIdInput)
+        groupIdInput.doAfterTextChanged { editable ->
+            if (formattingGroupId) return@doAfterTextChanged
+            val raw = editable?.toString().orEmpty()
+            val formatted = formatGroupIdInput(raw)
+            if (formatted != raw) {
+                formattingGroupId = true
+                groupIdInput.setText(formatted)
+                groupIdInput.setSelection(formatted.length)
+                formattingGroupId = false
+            }
+            groupIdInputLayout.error = null
         }
         tokenInputLayout = findViewById(R.id.tokenInputLayout)
         tokenInput = findViewById(R.id.tokenInput)
@@ -342,6 +347,10 @@ class RegisterActivity : AppCompatActivity() {
             sendTokenRequestToAdmin()
         }
     }
+
+    private fun formatGroupIdInput(raw: String): String = raw.uppercase(Locale.ROOT)
+        .filter { it in 'A'..'Z' || it in '0'..'9' }
+        .take(GROUP_ID_MAX_LENGTH)
 
     private fun formatTokenInput(raw: String): String {
         val hex = raw.uppercase(Locale.ROOT)
@@ -389,6 +398,11 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun validateTokenRequest(form: RegistrationForm): FormError? {
+        if (form.adminId.isBlank()) {
+            adminIdInputLayout.error = "ID Profil Admin wajib diisi"
+            return FormError("ID Profil Admin wajib diisi", R.id.adminIdInput)
+        }
+        adminIdInputLayout.error = null
         if (!NIK_PATTERN.matches(form.nik)) {
             return FormError("NIK wajib tepat 16 digit angka.", R.id.nikInput)
         }
@@ -421,6 +435,7 @@ class RegisterActivity : AppCompatActivity() {
 
     private fun buildTokenRequestMessage(form: RegistrationForm): String = listOf(
         TOKEN_REQUEST_HEADER,
+        "ID Profil Admin: ${form.adminId}",
         "Nama: ${form.name}",
         "NIK: ${form.nik}",
         "Provinsi: ${form.provinsi}",
@@ -428,6 +443,7 @@ class RegisterActivity : AppCompatActivity() {
         "Kecamatan: ${form.kecamatan}",
         "Kelurahan: ${form.kelurahan}",
         "Alamat KTP: ${form.alamatKtp}",
+        "Dusun / RT: $DEFAULT_RT_ID",
         "ID Perangkat: $deviceIdShort"
     ).joinToString("\n")
 
@@ -907,6 +923,7 @@ class RegisterActivity : AppCompatActivity() {
         if (validationError != null) {
             Toast.makeText(this, validationError, Toast.LENGTH_LONG).show()
             when {
+                validationError.startsWith("ID Profil Admin") -> findViewById<View>(R.id.adminIdInput).requestFocus()
                 validationError.startsWith("NIK") -> nikInput.requestFocus()
                 validationError.contains("foto", ignoreCase = true) -> {
                     findViewById<View>(R.id.takePhotoButton).requestFocus()
@@ -915,18 +932,7 @@ class RegisterActivity : AppCompatActivity() {
             return
         }
 
-        if (form.role == "pengurus_rt" && authRepository.usesFirebaseBackend()) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle("Peran pengurus perlu persetujuan")
-                .setMessage("Aplikasi tidak dapat memberi hak pengurus RT kepada dirinya sendiri. Akun Firebase akan didaftarkan sebagai warga; minta admin proyek RT mengubah peran setelah memverifikasi akun.")
-                .setNegativeButton("Kembali", null)
-                .setPositiveButton("Daftar sebagai warga") { _, _ ->
-                    submitRegistration(form.copy(role = "warga"), token)
-                }
-                .show()
-            return
-        }
-
+        // Pendaftaran dari aplikasi warga selalu dikunci sebagai "warga" (tanpa pilihan peran di UI).
         submitRegistration(form, token)
     }
 
@@ -936,20 +942,34 @@ class RegisterActivity : AppCompatActivity() {
         password = input(R.id.passwordInput),
         house = input(R.id.houseInput).trim(),
         wa = input(R.id.whatsappInput).trim(),
-        rt = input(R.id.rtInput).trim(),
-        role = input(R.id.roleInput).trim(),
+        adminId = normalizeAdminIdInput(input(R.id.adminIdInput)),
         nik = nik,
         provinsi = input(R.id.provinsiInput).trim(),
         kabupaten = input(R.id.kabupatenInput).trim(),
         kecamatan = input(R.id.kecamatanInput).trim(),
         kelurahan = input(R.id.kelurahanInput).trim(),
-        alamatKtp = input(R.id.alamatKtpInput).trim()
+        alamatKtp = input(R.id.alamatKtpInput).trim(),
+        groupId = input(R.id.groupIdInput).trim().uppercase(Locale.ROOT)
     )
 
+    private fun normalizeAdminIdInput(raw: String): String =
+        raw.replace(Regex("\\s+"), "").uppercase(Locale.ROOT)
+
     private fun validate(form: RegistrationForm): String? {
+        if (form.adminId.isBlank()) {
+            adminIdInputLayout.error = "ID Profil Admin wajib diisi"
+            return "ID Profil Admin wajib diisi"
+        }
+        adminIdInputLayout.error = null
         if (!NIK_PATTERN.matches(form.nik)) {
             return "NIK wajib tepat 16 digit angka."
         }
+        if (!GROUP_ID_PATTERN.matches(form.groupId)) {
+            groupIdInputLayout.error = "Group ID wajib 8–10 karakter huruf/angka."
+            groupIdInput.requestFocus()
+            return "Group ID wajib 8–10 karakter huruf/angka sesuai pesan Admin."
+        }
+        groupIdInputLayout.error = null
         if (form.provinsi.isBlank() || form.kabupaten.isBlank() ||
             form.kecamatan.isBlank() || form.kelurahan.isBlank() || form.alamatKtp.isBlank()
         ) {
@@ -973,8 +993,7 @@ class RegisterActivity : AppCompatActivity() {
             password = form.password,
             nomorRumahBlok = form.house,
             nomorWa = form.wa,
-            rtId = form.rt,
-            role = form.role,
+            adminId = form.adminId,
             nik = form.nik,
             provinsi = form.provinsi,
             kabupaten = form.kabupaten,
@@ -983,7 +1002,8 @@ class RegisterActivity : AppCompatActivity() {
             alamatKtp = form.alamatKtp,
             deviceIdHash = SecurityGuard.getDeviceIdHash(this),
             deviceIdShort = deviceIdShort,
-            registrationToken = token
+            registrationToken = token,
+            groupId = form.groupId
         ) { result ->
             runOnUiThread {
                 result.onSuccess {
@@ -1002,10 +1022,12 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun navigateAfterRegistration() {
-        val destination = if (OnboardingStatus.isCompleted(this)) {
-            MainActivity::class.java
-        } else {
-            OnboardingChecklistActivity::class.java
+        val permissionsDone = OnboardingStatus.isEmergencyPermissionsDone(this)
+        val onboardingDone = OnboardingStatus.isCompleted(this)
+        val destination = when {
+            permissionsDone && onboardingDone -> MainActivity::class.java
+            !permissionsDone -> EmergencyPermissionActivity::class.java
+            else -> OnboardingChecklistActivity::class.java
         }
         val intent = Intent(this, destination)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -1100,12 +1122,15 @@ class RegisterActivity : AppCompatActivity() {
         private const val FIELD_ADMIN_WA = "adminWa"
         private const val ADMIN_WA_TIMEOUT_SECONDS = 3L
         private const val TOKEN_REQUEST_HEADER = "[PENGAJUAN TOKEN dAlarm]"
+        private const val DEFAULT_RT_ID = "rt_01"
         private const val CAMERA_CACHE_DIR = "camera"
         private const val KEY_CURRENT_PHOTO_PATH = "current_photo_path"
         private const val KEY_CURRENT_PHOTO_MIRRORED = "current_photo_mirrored"
         private const val WHATSAPP_PACKAGE = "com.whatsapp"
         private const val WHATSAPP_BUSINESS_PACKAGE = "com.whatsapp.w4b"
+        const val GROUP_ID_MAX_LENGTH = 10
         private val NIK_PATTERN = Regex("^[0-9]{16}$")
+        private val GROUP_ID_PATTERN = Regex("^[A-Z0-9]{8,10}$")
         private val ADMIN_WA_PATTERN = Regex("^628[0-9]{6,12}$")
     }
 }

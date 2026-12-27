@@ -290,41 +290,22 @@
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/adminIdInputLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="9dp"
-            android:hint="RT"
+            android:hint="ID Profil Admin"
             app:boxBackgroundColor="?attr/colorSurface"
             app:boxBackgroundMode="outline"
             app:boxStrokeColor="?attr/colorOutline"
-            app:endIconMode="dropdown_menu"
+            app:errorEnabled="true"
             app:hintTextColor="?attr/colorOnSurfaceVariant">
-            <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                android:id="@+id/rtInput"
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/adminIdInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:inputType="none"
-                android:minHeight="52dp"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurfaceVariant"
-                android:textSize="16sp" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="9dp"
-            android:hint="Peran"
-            app:boxBackgroundColor="?attr/colorSurface"
-            app:boxBackgroundMode="outline"
-            app:boxStrokeColor="?attr/colorOutline"
-            app:endIconMode="dropdown_menu"
-            app:hintTextColor="?attr/colorOnSurfaceVariant">
-            <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                android:id="@+id/roleInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="none"
+                android:inputType="textCapCharacters|textNoSuggestions"
+                android:maxLength="20"
                 android:minHeight="52dp"
                 android:textColor="?attr/colorOnSurface"
                 android:textColorHint="?attr/colorOnSurfaceVariant"
@@ -480,11 +461,37 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/groupIdInputLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:hint="Group ID Wilayah (8–10 karakter)"
+            app:boxBackgroundColor="?attr/colorSurface"
+            app:boxBackgroundMode="outline"
+            app:boxStrokeColor="?attr/colorOutline"
+            app:errorEnabled="true"
+            app:hintTextColor="?attr/colorOnSurfaceVariant">
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/groupIdInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="monospace"
+                android:inputType="textCapCharacters|textNoSuggestions"
+                android:letterSpacing="0.08"
+                android:maxLength="10"
+                android:minHeight="52dp"
+                android:textColor="?attr/colorOnSurface"
+                android:textColorHint="?attr/colorOnSurfaceVariant"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tokenInputLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:hint="Token / Kode Registrasi (XXXX-XXXX)"
+            android:hint="Key ID / Token Registrasi (XXXX-XXXX)"
             app:boxBackgroundColor="?attr/colorSurface"
             app:boxBackgroundMode="outline"
             app:boxStrokeColor="?attr/colorOutline"

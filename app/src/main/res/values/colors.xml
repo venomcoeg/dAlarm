@@ -1,34 +1,50 @@
 <resources>
-    <!-- dAlarm Smooth palettes: Light Smooth is the base; Dark Smooth is in values-night. -->
-    <color name="app_background">#F8FAFC</color>
-    <color name="app_surface">#FFFFFF</color>
-    <color name="app_surface_alt">#F1F5F9</color>
-    <color name="app_outline">#CBD5E1</color>
-    <color name="app_text_primary">#0F172A</color>
-    <color name="app_text_secondary">#475569</color>
-    <color name="app_accent">#B91C1C</color>
-    <color name="app_accent_variant">#991B1B</color>
+    <!-- dAlarm Deep Navy (Stok Konter-inspired dark palette) -->
+    <color name="app_background">#0B1220</color>
+    <color name="app_surface">#162033</color>
+    <color name="app_surface_alt">#0E1626</color>
+    <color name="app_outline">#24324A</color>
+    <color name="app_button_outline">#2D3D5A</color>
+    <color name="app_text_primary">#F1F5F9</color>
+    <color name="app_text_secondary">#94A3B8</color>
+    <color name="app_accent">#EF4444</color>
+    <color name="app_accent_variant">#DC2626</color>
+    <color name="app_accent_light">#FCA5A5</color>
+    <color name="app_blue">#3B82F6</color>
+    <color name="app_blue_variant">#2563EB</color>
+    <color name="app_blue_light">#60A5FA</color>
     <color name="app_on_accent">#FFFFFF</color>
     <color name="app_on_error">#FFFFFF</color>
-    <color name="app_link">#0284C7</color>
-    <color name="app_control_highlight">#33B91C1C</color>
-    <color name="app_status_success">#15803D</color>
-    <color name="app_status_error">#B91C1C</color>
-    <color name="whatsapp_green">#16A34A</color>
+    <color name="app_link">#60A5FA</color>
+    <color name="app_control_highlight">#333B82F6</color>
+    <color name="app_status_success">#4ADE80</color>
+    <color name="app_status_error">#FCA5A5</color>
+    <color name="whatsapp_green">#22C55E</color>
     <color name="ic_launcher_background">#0F172A</color>
 
-    <!-- Bottom sheet picker (Light Smooth) -->
-    <color name="picker_sheet_background">#FFFFFF</color>
-    <color name="picker_sheet_outline">#CBD5E1</color>
-    <color name="picker_search_background">#F1F5F9</color>
-    <color name="picker_handle">#CBD5E1</color>
+    <!-- Bottom navigation -->
+    <color name="nav_background">#0F172A</color>
+    <color name="nav_border">#1E293B</color>
+    <color name="nav_active">#3B82F6</color>
+    <color name="nav_inactive">#94A3B8</color>
 
-    <!-- Palet kategori laporan -->
-    <color name="category_theft">#8B0000</color>
-    <color name="category_emergency">#E64A19</color>
-    <color name="category_warning">#F9A825</color>
+    <!-- Bottom sheet picker -->
+    <color name="picker_sheet_background">#162033</color>
+    <color name="picker_sheet_outline">#24324A</color>
+    <color name="picker_search_background">#0E1626</color>
+    <color name="picker_handle">#475569</color>
+
+    <!-- Palet kategori laporan terpadu -->
+    <color name="category_darurat">#EF4444</color>
+    <color name="category_theft">#EF4444</color>
+    <color name="category_emergency">#EF4444</color>
+    <color name="category_warning">#F59E0B</color>
     <color name="category_warning_text">#302600</color>
     <color name="category_badge_text">#FFFFFF</color>
-    <color name="category_group">#1976D2</color>
-    <color name="category_info">#607D5F</color>
+    <color name="category_group">#3B82F6</color>
+    <color name="category_info">#3B82F6</color>
+
+    <!-- Kriteria Info -->
+    <color name="info_criterion_stroke">#3B4C66</color>
+    <color name="info_criterion_stroke_active">#93C5FD</color>
 </resources>

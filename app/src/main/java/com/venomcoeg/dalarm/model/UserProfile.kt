@@ -1,5 +1,7 @@
 package com.venomcoeg.dalarm.model
 
+import com.google.firebase.firestore.Exclude
+
 data class UserProfile(
     val uid: String = "",
     val namaLengkap: String = "",
@@ -17,5 +19,15 @@ data class UserProfile(
     val deviceIdHash: String = "",
     val deviceIdShort: String = "",
     val tokenVerified: Boolean = false,
-    val nikHash: String = ""
-)
+    val nikHash: String = "",
+    val groupId: String = "",
+    val adminId: String = ""
+) {
+    @get:Exclude
+    val effectiveGroupId: String
+        get() = groupId.trim().uppercase(java.util.Locale.ROOT).ifBlank { DEFAULT_GROUP_ID }
+
+    companion object {
+        const val DEFAULT_GROUP_ID = "UMUM000001"
+    }
+}

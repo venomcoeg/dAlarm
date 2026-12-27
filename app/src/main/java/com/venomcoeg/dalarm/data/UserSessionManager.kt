@@ -29,6 +29,8 @@ class UserSessionManager(context: Context) {
             .putString(KEY_DEVICE_ID_SHORT, profile.deviceIdShort)
             .putBoolean(KEY_TOKEN_VERIFIED, profile.tokenVerified)
             .putString(KEY_NIK_HASH, profile.nikHash)
+            .putString(KEY_GROUP_ID, profile.effectiveGroupId)
+            .putString(KEY_ADMIN_ID, profile.adminId)
             .apply()
     }
 
@@ -52,7 +54,9 @@ class UserSessionManager(context: Context) {
             deviceIdHash = preferences.getString(KEY_DEVICE_ID_HASH, "").orEmpty(),
             deviceIdShort = preferences.getString(KEY_DEVICE_ID_SHORT, "").orEmpty(),
             tokenVerified = preferences.getBoolean(KEY_TOKEN_VERIFIED, false),
-            nikHash = preferences.getString(KEY_NIK_HASH, "").orEmpty()
+            nikHash = preferences.getString(KEY_NIK_HASH, "").orEmpty(),
+            groupId = preferences.getString(KEY_GROUP_ID, "").orEmpty(),
+            adminId = preferences.getString(KEY_ADMIN_ID, "").orEmpty()
         )
     }
 
@@ -80,5 +84,7 @@ class UserSessionManager(context: Context) {
         const val KEY_DEVICE_ID_SHORT = "device_id_short"
         const val KEY_TOKEN_VERIFIED = "token_verified"
         const val KEY_NIK_HASH = "nik_hash"
+        const val KEY_GROUP_ID = "group_id"
+        const val KEY_ADMIN_ID = "admin_id"
     }
 }

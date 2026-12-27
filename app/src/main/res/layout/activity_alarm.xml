@@ -45,7 +45,7 @@
             android:paddingBottom="9dp"
             android:text="DARURAT"
             android:textColor="@android:color/white"
-            android:textSize="18sp"
+            android:textSize="23sp"
             android:textStyle="bold" />
 
         <com.google.android.material.card.MaterialCardView
